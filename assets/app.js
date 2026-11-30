@@ -204,7 +204,8 @@ const favMoveToggle=(open)=>{
 document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{document.querySelectorAll("#tabs button").forEach(x=>x.classList.remove("on")); b.classList.add("on");
  document.querySelectorAll("main section").forEach(x=>{ x.hidden=true; x.style.display="none"; });
  const el=document.getElementById("view-"+b.dataset.view); if(el){ el.hidden=false; el.style.display=""; }
- if(b.dataset.view==="home")loadRanking(); if(b.dataset.view==="history")loadHistory(); if(b.dataset.view==="favs")renderFavs();});
+ if(b.dataset.view==="home")loadRanking(); if(b.dataset.view==="history")loadHistory(); if(b.dataset.view==="favs")renderFavs();
+ try{ history.replaceState(null,"", b.dataset.view==="home" ? location.pathname : location.pathname+"?view="+b.dataset.view); }catch(_e){} });
 document.querySelectorAll("[data-service]").forEach(b=>b.onclick=()=>{document.querySelectorAll("[data-service]").forEach(x=>x.classList.remove("on")); b.classList.add("on"); state.service=b.dataset.service; render();});
 const cf=$("#catFilter"); if(cf) cf.onchange=e=>{state.cat=e.target.value; render()}; const mv=$("#minViewers"); if(mv) mv.onchange=e=>{state.minV=+e.target.value; render()};
 const qEl=$("#q"); if(qEl) qEl.oninput=e=>{state.q=e.target.value; render()}; const soEl=$("#sort"); if(soEl) soEl.onchange=e=>{state.sort=e.target.value; render()};
