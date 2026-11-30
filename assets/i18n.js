@@ -623,8 +623,8 @@ window.I18N_STRINGS = {
 
 window.I18N = (()=>{ const saved = localStorage.getItem("lh_lang");
   const auto = (navigator.language||"ja").toLowerCase();
-  let lang = saved || (auto.startsWith("zh-tw")||auto.startsWith("zh-hk") ? "zh-TW" : auto.startsWith("zh") ? "zh-CN" : auto.startsWith("ko") ? "ko" : auto.startsWith("es") ? "es" : auto.startsWith("pt") ? "pt" : auto.startsWith("ru") ? "ru" : auto.startsWith("en") ? "en" : "ja");
-  if(!window.I18N_STRINGS[lang]) lang = "ja";
+  let lang = saved || (auto.startsWith("zh-tw")||auto.startsWith("zh-hk") ? "zh-TW" : auto.startsWith("zh") ? "zh-CN" : auto.startsWith("ko") ? "ko" : auto.startsWith("es") ? "es" : auto.startsWith("pt") ? "pt" : auto.startsWith("ru") ? "ru" : auto.startsWith("en") ? "en" : "en");
+  if(!window.I18N_STRINGS[lang]) lang = "en";
   return { get lang(){return lang}, set(l){ if(window.I18N_STRINGS[l]){ lang=l; localStorage.setItem("lh_lang",l);} },
     t(k){ return (window.I18N_STRINGS[lang] && window.I18N_STRINGS[lang][k]) || window.I18N_STRINGS.ja[k] || k; } };
 })();

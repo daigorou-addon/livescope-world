@@ -44,6 +44,7 @@ function paintRankChips(){ document.querySelectorAll("[data-ranksvc]").forEach(b
 /* Stream-language normalisation for the front (mirrors the fetcher's
    normLang): fold provider language values to a primary code. */
 const LANGNAMES={japanese:"ja",english:"en",spanish:"es",portuguese:"pt",korean:"ko",french:"fr",german:"de",russian:"ru",italian:"it",turkish:"tr",arabic:"ar",chinese:"zh",espanol:"es",castellano:"es"};
+const LANGDISPLAY={en:"English",es:"Español",pt:"Português",ja:"日本語",ko:"한국어",fr:"Français",de:"Deutsch",ru:"Русский",it:"Italiano",tr:"Türkçe",ar:"العربية",zh:"中文"};
 function normLangFront(v){ if(!v) return ""; let s=String(v).trim().toLowerCase().replace(/_/g,"-"); if(LANGNAMES[s]) return LANGNAMES[s]; s=s.split("-")[0]; if(LANGNAMES[s]) return LANGNAMES[s]; return s; }
 let rankDataCache=null, rankDataAt=0;
 async function rankData(){ if(rankDataCache && Date.now()-rankDataAt<60000) return rankDataCache; try{ const rows=await SB.rest("v_ranking?select=id,service,%22externalId%22,name,%22profileUrl%22,%22avatarUrl%22,%22thumbnailUrl%22,title,%22viewerCount%22,category,language&order=%22viewerCount%22.desc.nullslast&limit=1000"); rankDataCache={ranking:rows||[],facets:{languages:[],categories:{}}}; rankDataAt=Date.now(); }catch(e){ if(!rankDataCache) rankDataCache={ranking:[],facets:{languages:[]}}; } return rankDataCache; }
@@ -56,7 +57,7 @@ async function loadRanking(){ const j=await rankData(); paintRankChips();
  const langList=[...langCounts.entries()].map(([code,count])=>({code,count})).sort((a,b)=>b.count-a.count);
  const lsel=$("#rankLang");
  if(lsel){ if(rankLang && !langCounts.has(rankLang)) rankLang="";
-  lsel.innerHTML=`<option value="">${T("langAll")}</option>`+langList.map(l=>`<option value="${esc(l.code)}">${esc(l.code)} (${l.count})</option>`).join("");
+  lsel.innerHTML=`<option value="">${T("langAll")}</option>`+langList.map(l=>`<option value="${esc(l.code)}">${esc(LANGDISPLAY[l.code]||l.code)} (${l.count})</option>`).join("");
   lsel.value=rankLang; }
  const filtered=scope.filter(x=>!rankLang||normLangFront(x.language)===rankLang);
  // Category select: only when a single service is chosen (base rule).
