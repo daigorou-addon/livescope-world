@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://livescope.pages.dev/sitemap.xml

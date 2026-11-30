@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ja"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LiveScope WORLD | 配信者詳細</title>
+<meta name="description" content="LiveScope WORLD 配信者詳細：配信履歴、最高視聴者数、視聴者数の推移。">
+<meta property="og:title" content="LiveScope WORLD | 配信者詳細"><meta property="og:type" content="website"><meta property="og:image" content="https://daigorou-addon.github.io/livescope-world/ogp.png"><meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#0d1117">
+<link rel="icon" type="image/svg+xml" href="favicon.svg"><link rel="icon" type="image/x-icon" href="favicon.ico"><link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png"><link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="stylesheet" href="assets/style.css?v=20261130s">
+<script src="assets/theme.js?v=20261124b"></script>
+<script src="assets/config.js?v=20261130s"></script><script src="assets/supabase.js?v=20261130s"></script>
+<script src="assets/i18n.js?v=20261130s"></script>
+<style>
+.chart{display:flex;align-items:flex-end;gap:2px;height:90px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px}
+.chart i{flex:1;background:#3fb950;border-radius:2px 2px 0 0;min-height:2px}
+.chart.blue i{background:#3381FF}
+.chart i.gap{background:rgba(127,127,127,.25);height:4px!important;align-self:flex-end}
+.wlabels{display:flex;gap:2px;padding:4px 8px 0;font-size:11px;color:var(--muted)}
+.wlabels span{flex:1;text-align:center}
+.chartsvg{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px}
+.chartrow{display:flex;gap:6px;align-items:stretch}
+.ylab{display:flex;flex-direction:column;justify-content:space-between;width:32px;text-align:right;font-size:11px;color:var(--muted);padding:8px 0}
+.sched{display:grid;grid-template-columns:52px 1fr;gap:2px;align-items:center}
+@media(max-width:640px){.sched{grid-template-columns:36px 1fr;gap:1px}.sl{font-size:9px}}
+.sched .sl{font-size:11px;color:var(--muted)}
+.sbar{position:relative;height:12px;border-radius:3px;background-color:rgba(127,127,127,.12);background-image:linear-gradient(to right,rgba(127,127,127,.30) 1px,transparent 1px);background-size:calc(100%/24) 100%}
+.sbarHead{position:relative;height:14px;font-size:10px;color:var(--muted)}
+.sbarHead span{position:absolute;transform:translateX(-50%)}
+.sbarHead span:first-child{transform:none}
+.sseg{position:absolute;top:0;height:100%;min-width:2px;border-radius:3px}
+.sseg.segBtn{cursor:pointer}
+.sseg.segBtn:hover{filter:brightness(1.3)}
+.sseg.segBtn.on{outline:2px solid var(--accent);outline-offset:-1px}
+.schedNote{color:var(--muted);font-size:12px;margin:2px 0 6px}
+.kv{display:flex;gap:18px;flex-wrap:wrap;font-size:14px}.kv b{font-size:18px}
+</style>
+</head><body>
+<header><div class="wrap hrow">
+<a class="logo" href="./" id="logo">Live<span>Scope</span></a>
+<span class="tagline" data-i18n="tagline">世界のライブ配信ランキングと、配信者ごとの詳細データ</span>
+<nav id="tabs">
+<a class="btn" href="./" data-i18n="ranking">ランキング</a>
+<a class="btn" href="index.html?view=history" data-i18n="history">配信履歴</a>
+<a class="btn" href="index.html?view=favs" data-i18n="favs">お気に入り</a>
+</nav><a class="btn sm" href="https://daigorou-addon.github.io/daigorou-tools/" target="_blank" rel="noopener" style="margin-left:auto">Daigorou-Tools</a><button id="themeBtn" type="button" aria-label="テーマ切替" title="表示テーマを切り替え"></button>
+<select id="langSel" aria-label="Language">
+<option value="ja">日本語</option><option value="en">English</option><option value="zh-CN">简体中文</option><option value="zh-TW">繁體中文</option><option value="ko">한국어</option><option value="es">Español</option><option value="ru">Русский</option><option value="pt">Português</option></select>
+</div></header>
+<main class="wrap">
+<div id="jsWarn" style="border:1px solid var(--accent);background:var(--panel);color:var(--text);border-radius:10px;padding:10px 12px;margin:0 0 12px;font-size:13px;line-height:1.6">表が表示されない場合は、ブラウザのシールド／広告ブロック機能でプログラムが止められている可能性があります。表示にはプログラムが必要ですので、このサイトではその機能をオフにしてください。<br><span style="color:var(--muted)">If the tables do not appear, your browser's shield / ad-block feature may be blocking scripts. Please disable it for this site.</span></div>
+<div id="detailBody"><p style="color:var(--muted)">...</p></div>
+</main>
+<footer class="wrap"><a class="btn sm" href="https://buymeacoffee.com/daigorou" target="_blank" rel="noopener">SupportMe</a> <a class="btn sm" href="https://daigorou-addon.github.io/daigorou-tools/" target="_blank" rel="noopener">Daigorou-Tools</a> <a class="btn sm" href="https://chromewebstore.google.com/detail/ghkobnmkiieaaolppjlgbmhbdlnjgfjc" target="_blank" rel="noopener">PPP Live Alert</a> <a class="btn sm" href="https://github.com/daigorou-addon/LiveFlare/releases" target="_blank" rel="noopener">LiveFlare</a><br>
+LiveScope WORLD — 各サービスの公式APIから取得した情報のみを表示します。サムネイル等の画像の権利は各配信者・各サービスに帰属します。<br>
+Copyright (C) daigorou-tools. All rights reserved.</footer>
+<script src="assets/streamer.js?v=20261130s"></script>
+</body></html>
