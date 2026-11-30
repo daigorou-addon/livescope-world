@@ -46,7 +46,7 @@ function paintRankChips(){ document.querySelectorAll("[data-ranksvc]").forEach(b
 const LANGNAMES={japanese:"ja",english:"en",spanish:"es",portuguese:"pt",korean:"ko",french:"fr",german:"de",russian:"ru",italian:"it",turkish:"tr",arabic:"ar",chinese:"zh",espanol:"es",castellano:"es"};
 function normLangFront(v){ if(!v) return ""; let s=String(v).trim().toLowerCase().replace(/_/g,"-"); if(LANGNAMES[s]) return LANGNAMES[s]; s=s.split("-")[0]; if(LANGNAMES[s]) return LANGNAMES[s]; return s; }
 let rankDataCache=null, rankDataAt=0;
-async function rankData(){ if(rankDataCache && Date.now()-rankDataAt<60000) return rankDataCache; try{ const rows=await SB.rest("v_ranking?select=*&order=%22viewerCount%22.desc.nullslast&limit=1000"); rankDataCache={ranking:rows||[],facets:{languages:[],categories:{}}}; rankDataAt=Date.now(); }catch(e){ if(!rankDataCache) rankDataCache={ranking:[],facets:{languages:[]}}; } return rankDataCache; }
+async function rankData(){ if(rankDataCache && Date.now()-rankDataAt<60000) return rankDataCache; try{ const rows=await SB.rest("v_ranking?select=id,service,%22externalId%22,name,%22profileUrl%22,%22avatarUrl%22,%22thumbnailUrl%22,title,%22viewerCount%22,category,language&order=%22viewerCount%22.desc.nullslast&limit=1000"); rankDataCache={ranking:rows||[],facets:{languages:[],categories:{}}}; rankDataAt=Date.now(); }catch(e){ if(!rankDataCache) rankDataCache={ranking:[],facets:{languages:[]}}; } return rankDataCache; }
 async function loadRanking(){ const j=await rankData(); paintRankChips();
  const all=j.ranking||[];
  // Stream-language select: options come from the live data (counts
