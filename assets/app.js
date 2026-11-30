@@ -210,7 +210,7 @@ const qEl=$("#q"); if(qEl) qEl.oninput=e=>{state.q=e.target.value; render()}; co
 const rl=$("#reload"); if(rl) rl.onclick=load; const siEl=$("#searchInput"); if(siEl) siEl.addEventListener("input",()=>{ clearTimeout(searchTimer); searchTimer=setTimeout(runSearch,300); });
 const feB=$("#favExportBtn"); if(feB) feB.onclick=()=>{ // export downloads a JSON file
   const blob=new Blob([JSON.stringify(loadFavs())],{type:"application/json"});
-  const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="livescope-favorites.json";
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="livescope-world-favorites.json";
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),4000); };
 const fiB=$("#favImportBtn"); if(fiB) fiB.onclick=()=>favMoveToggle();
 const fclB=$("#favMoveCloseBtn"); if(fclB) fclB.onclick=()=>favMoveToggle(false);
