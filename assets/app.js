@@ -97,7 +97,8 @@ document.querySelectorAll("[data-histlive]").forEach(b=>b.onclick=()=>{ document
 function durText(ms){ if(ms==null||isNaN(ms)||ms<0) return "-"; const m=Math.floor(ms/60000); const h=Math.floor(m/60); return h>0? h+T("durH")+(m%60)+T("durM") : m+T("durM"); }
 function fmtDT(x){ if(!x) return ""; const d=new Date(x); if(isNaN(d)) return String(x).slice(0,16); return (d.getMonth()+1)+"/"+d.getDate()+" "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"); }
 function statsHtml(hist, s){ const peak=Math.max(s.viewerCount||0, ...hist.map(h=>h.peak_viewers||0)); const last=(hist[0]&&hist[0].started_at);
- return `<p style="font-size:13px">${T("statCount")}: ${hist.length} ・ ${T("statPeak")}: ${peak?peak.toLocaleString():"-"}${last?` ・ ${T("statLast")}: ${fmtDT(last)}`:""}</p>`; }
+ const cnt7=hist.filter(h=>h.started_at && Date.now()-new Date(h.started_at).getTime()<7*86400000).length;
+ return `<p style="font-size:13px">${T("statCount")}: ${cnt7} ・ ${T("statPeak")}: ${peak?peak.toLocaleString():"-"}${last?` ・ ${T("statLast")}: ${fmtDT(last)}`:""}</p>`; }
 function histHtml(hist){ if(!hist.length) return `<p style="font-size:13px">${T("noHistory")}</p>`;
  return hist.map(h=>{ const dur=(h.started_at)? durText(((h.ended_at?new Date(h.ended_at):new Date())-new Date(h.started_at))) : "";
   return `<div style="font-size:13px">${fmtDT(h.started_at)} 〜 ${h.ended_at?fmtDT(h.ended_at):T("liveNow")}（${dur}）${h.peak_viewers?` ${T("statPeak")} ${h.peak_viewers.toLocaleString()}`:""} ${esc(h.title||"")}</div>`; }).join(""); }

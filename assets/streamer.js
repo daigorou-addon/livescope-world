@@ -131,6 +131,18 @@ async function main(){
     const back=(!c.combined && day)?` <button class="btn sm" id="chartBack" type="button">${T("chartBack")}</button>`:"";
     return `<h3>${T(c.combined?"chartHToday":"chartH")}</h3><div class="chartBox"><p class="chartCap">${cap}${back}</p>${svg}</div>`; };
   const peak=Math.max(s.viewerCount||0, ...hist.map(h=>h.peak_viewers||0));
+  /* Average viewers over the last 7 days, from the same stored
+     series points the charts draw: time-weighted by each series'
+     step, gaps excluded. Client-side only - the detail data already
+     returns every point, so this costs no extra reads. Mirrors the
+     Japanese site (owner decision, 2026-12-01). */
+  const cut7=Date.now()-7*86400000;
+  const cnt7=hist.filter(h=>h.started_at && new Date(h.started_at).getTime()>=cut7).length;
+  const avg7=(()=>{ let sw=0, sv=0;
+    const add=(pts,step)=>{ const w=step||10; for(const p of pts||[]){ if(p==null) continue; sv+=p*w; sw+=w; } };
+    for(const h of hist){ if(!h.started_at || new Date(h.started_at).getTime()<cut7) continue; const pa=pastMap[h.id]; if(pa) add(pa.points, pa.step); }
+    if(samples.live && s.isLive && (!s.startedAt || new Date(s.startedAt).getTime()>=cut7)) add(samples.live.points, samples.live.step);
+    return sw? Math.round(sv/sw) : null; })();
   $("#detailBody").innerHTML=`
   <h2>${esc(s.name)} <span class="badge" style="background:${(SVC[s.service]&&SVC[s.service].color)||"#666"};color:${(SVC[s.service]&&SVC[s.service].fg)||"#fff"}">${esc(svcName(s.service))}</span></h2>
   <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start;margin-bottom:12px">
@@ -140,7 +152,8 @@ async function main(){
   <p>${esc(cut(s.title,60))}${s.isLive?accBadge(s.service, s):""}</p>
   <div class="kv"><span>${T("thViewers")}<br><b>${s.viewerCount!=null?s.viewerCount.toLocaleString():"-"}</b></span>
   <span>${T("statPeak")}<br><b>${peak?peak.toLocaleString():"-"}</b></span>
-  <span>${T("statCount")}<br><b>${hist.length}</b></span>
+  <span>${T("statAvg7")}<br><b>${avg7!=null?avg7.toLocaleString():"-"}</b></span>
+  <span>${T("statCount")}<br><b>${cnt7}</b></span>
   <span>${T("statLast")}<br><b>${hist[0]?fmtDT(hist[0].started_at):"-"}</b></span></div>
   <p style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn primary" href="${esc(s.profileUrl)}" target="_blank" rel="noopener">${T("watch")}</a><button class="btn" id="favBtn" type="button"></button></p>
   </div></div>
