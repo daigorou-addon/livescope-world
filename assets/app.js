@@ -190,8 +190,13 @@ async function renderFavs(){
     const dead=new Set(favs.filter(f=>!resolved.has(f.service+":"+String(f.externalId).toLowerCase())).map(f=>f.service+":"+String(f.externalId)));
     if(dead.size){ favs=favs.filter(f=>!dead.has(f.service+":"+String(f.externalId))); saveFavs(favs); }
   }
-  box.innerHTML=favs.filter(f=>!favSvc||f.service===favSvc).map(f=>{
-    const s=resolved.get(f.service+":"+String(f.externalId).toLowerCase());
+  // Live favorites float to the top automatically (owner request,
+  // 2026-12-02): live first by viewers, then offline, then entries
+  // with no data; registration order is kept inside each group and
+  // the stored order itself is not changed.
+  const shown=favs.filter(f=>!favSvc||f.service===favSvc).map((f,i)=>({f,i,s:resolved.get(f.service+":"+String(f.externalId).toLowerCase())}));
+  shown.sort((a,b)=>{ const ga=!a.s?2:(a.s.isLive?0:1), gb=!b.s?2:(b.s.isLive?0:1); if(ga!==gb) return ga-gb; if(ga===0){ const d=(b.s.viewerCount||0)-(a.s.viewerCount||0); if(d) return d; } return a.i-b.i; });
+  box.innerHTML=shown.map(({f,s})=>{
     const badge=`<span class="badge" style="background:${(SVC[f.service]&&SVC[f.service].color)||"#666"};color:${(SVC[f.service]&&SVC[f.service].fg)||"#fff"}">${esc(svcName(f.service))}</span>`;
     const rm=`<button class="btn sm" type="button" data-unfav="${esc(f.service)}" data-unfav-ext="${esc(f.externalId)}">${T("favRemove")}</button>`;
     if(!s) return `<div class="favrow favoff"><span class="sname"><span class="snm">${esc(f.name||f.externalId)}</span></span>${badge}<span class="favstat">${T("favNoData")}</span>${rm}</div>`;
