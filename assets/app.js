@@ -131,8 +131,8 @@ async function runSearch(){
   if(seq!==searchSeq) return;
   const u=parseChannelUrl(q);
   let rows;
-  if(u){ rows=idx.filter(s=>s.service===u.service && String(s.externalId).toLowerCase()===u.id); }
-  else { const ql=q.toLowerCase(); rows=idx.filter(s=>String(s.name||"").toLowerCase().includes(ql)||String(s.externalId||"").toLowerCase().includes(ql)); }
+  if(u){ rows=idx.filter(s=>s.service===u.service && (String(s.externalId).toLowerCase()===u.id || String(s.handle||"").toLowerCase()===u.id)); }
+  else { const ql=q.toLowerCase(); rows=idx.filter(s=>String(s.name||"").toLowerCase().includes(ql)||String(s.externalId||"").toLowerCase().includes(ql)||String(s.handle||"").toLowerCase().includes(ql)); }
   rows.sort((a,b)=> (b.isLive-a.isLive) || ((b.viewerCount||0)-(a.viewerCount||0)));
   searchRows=rows.slice(0,20);
   if(!searchRows.length){ box.innerHTML=`<p style="color:var(--muted);font-size:13px">${T("searchNone")}</p>`; return; }
@@ -171,7 +171,7 @@ async function renderFavs(){
   const box=$("#favList"); if(!box) return;
   let favs=loadFavs();
   if(!favs.length){ box.innerHTML=`<p style="color:var(--muted);font-size:13px">${T("favEmpty")}</p>`; return; }
-  const resolved=new Map();
+  const resolved=new Map(), byHandle=new Map();
   let fetchOk=false;
   // Only an HTTP-ok response that really carries a streamers array counts
   // as a successful lookup. An error body ({error:...} with a 4xx/5xx
@@ -179,16 +179,27 @@ async function renderFavs(){
   // "the site knows none of them", and wipe the whole favorites list.
   try{ const d=await searchIndex();
     if(searchIndexOk && Array.isArray(d) && d.length<5000){
-      for(const s of d) resolved.set(s.service+":"+String(s.externalId).toLowerCase(), s); fetchOk=true; } }catch{}
+      for(const s of d){ resolved.set(s.service+":"+String(s.externalId).toLowerCase(), s); if(s.handle) byHandle.set(s.service+":"+String(s.handle).toLowerCase(), s); } fetchOk=true; } }catch{}
   // Entries whose streamer the site no longer has (removed after 14
   // days without a stream) leave this list automatically too. Prune
   // only on a successful lookup that covered every entry (the index
   // query was not truncated at its 5000-row cap), so a network hiccup
   // or an over-cap list can never prune living favorites.
-  // (Owner decision, 2026-11-27.)
+  // (Owner decision, 2026-11-27.) Rekey compat (2026-12-02): a
+  // favorite stored under a pre-rekey login / slug key counts as
+  // alive when the streamer's handle matches it.
   if(fetchOk){
-    const dead=new Set(favs.filter(f=>!resolved.has(f.service+":"+String(f.externalId).toLowerCase())).map(f=>f.service+":"+String(f.externalId)));
+    const alive=f=>resolved.has(f.service+":"+String(f.externalId).toLowerCase())||byHandle.has(f.service+":"+String(f.externalId).toLowerCase());
+    const dead=new Set(favs.filter(f=>!alive(f)).map(f=>f.service+":"+String(f.externalId)));
     if(dead.size){ favs=favs.filter(f=>!dead.has(f.service+":"+String(f.externalId))); saveFavs(favs); }
+    // One-time key rewrite: a favorite resolved through its old
+    // login / slug key is rewritten to the stable numeric id, so a
+    // later rename can never break the match.
+    let dirty=false;
+    for(const f of favs){ if(!resolved.has(f.service+":"+String(f.externalId).toLowerCase())){
+      const s=byHandle.get(f.service+":"+String(f.externalId).toLowerCase());
+      if(s){ f.externalId=String(s.externalId); dirty=true; } } }
+    if(dirty) saveFavs(favs);
   }
   // Live favorites float to the top automatically (owner request,
   // 2026-12-02): live first by viewers, then offline, then entries
