@@ -47,7 +47,7 @@ const LANGNAMES={japanese:"ja",english:"en",spanish:"es",portuguese:"pt",korean:
 const LANGDISPLAY={en:"English",es:"Español",pt:"Português",ja:"日本語",ko:"한국어",fr:"Français",de:"Deutsch",ru:"Русский",it:"Italiano",tr:"Türkçe",ar:"العربية",zh:"中文"};
 function normLangFront(v){ if(!v) return ""; let s=String(v).trim().toLowerCase().replace(/_/g,"-"); if(LANGNAMES[s]) return LANGNAMES[s]; s=s.split("-")[0]; if(LANGNAMES[s]) return LANGNAMES[s]; return s; }
 let rankDataCache=null, rankDataAt=0;
-async function rankData(){ if(rankDataCache && Date.now()-rankDataAt<60000) return rankDataCache; try{ const rows=await SB.rest("v_ranking?select=id,service,%22externalId%22,name,%22profileUrl%22,%22avatarUrl%22,%22thumbnailUrl%22,title,%22viewerCount%22,category,language&order=%22viewerCount%22.desc.nullslast&limit=1000"); let prev=[]; try{ prev=await SB.rest("v_ranking_prev?select=id,service,%22viewerCount%22,category,language&limit=1000")||[]; }catch(e){ prev=[]; } rankDataCache={ranking:rows||[],prev,facets:{languages:[],categories:{}}}; rankDataAt=Date.now(); }catch(e){ if(!rankDataCache) rankDataCache={ranking:[],prev:[],facets:{languages:[]}}; } return rankDataCache; }
+async function rankData(){ if(rankDataCache && Date.now()-rankDataAt<60000) return rankDataCache; try{ const rows=await SB.rest("v_ranking?select=id,service,%22externalId%22,name,%22profileUrl%22,%22avatarUrl%22,%22thumbnailUrl%22,title,%22viewerCount%22,category,language&order=%22viewerCount%22.desc.nullslast&limit=1000"); let prev=null; try{ prev=await SB.rest("v_ranking_prev?select=id,service,%22viewerCount%22,category,language&order=%22viewerCount%22.desc.nullslast&limit=1000"); }catch(e){ prev=null; } if(!Array.isArray(prev)) prev=null; rankDataCache={ranking:rows||[],prev,facets:{languages:[],categories:{}}}; rankDataAt=Date.now(); }catch(e){ if(!rankDataCache) rankDataCache={ranking:[],prev:null,facets:{languages:[]}}; } return rankDataCache; }
 async function loadRanking(){ const j=await rankData(); paintRankChips();
  const all=j.ranking||[];
  // Stream-language select: options come from the live data (counts
@@ -70,15 +70,15 @@ async function loadRanking(){ const j=await rankData(); paintRankChips();
  rankRows=filtered.filter(x=>!rankCat||x.category===rankCat).slice(0, 300);
  // Rank movement (2026-12-02): recompute the same filtered ranking
  // from the previous cycle's rows and attach each row's previous rank.
- { const pr=(j.prev||[]).filter(x=>(!rankSvc||x.service===rankSvc)&&(!rankLang||normLangFront(x.language)===rankLang)&&(!rankCat||x.category===rankCat)).slice().sort((a,b)=>(b.viewerCount||0)-(a.viewerCount||0));
+ { if(j.prev){ const pr=j.prev.filter(x=>(!rankSvc||x.service===rankSvc)&&(!rankLang||normLangFront(x.language)===rankLang)&&(!rankCat||x.category===rankCat)).slice().sort((a,b)=>(b.viewerCount||0)-(a.viewerCount||0));
    const pm=new Map(); let rnk=0, pv=null; pr.forEach((x,i)=>{ if(pv===null||x.viewerCount!==pv){ rnk=i+1; pv=x.viewerCount; } pm.set(x.id, rnk); });
-   for(const x of rankRows) x.prevRank=pm.has(x.id)?pm.get(x.id):null; }
+   for(const x of rankRows) x.prevRank=pm.has(x.id)?pm.get(x.id):null; } }
  const capNote=$("#rankCapNote"); if(capNote){ capNote.textContent=T("rankTop300"); capNote.style.display=""; }
  if(rankPage>0 && rankPage*50>=rankRows.length) rankPage=0;
  renderRankPage();}
 /* Rank movement vs the previous check (~10 min ago), beside the rank
    number on the same line so row height never changes (2026-12-02). */
-function mvHtml(prevRank, rk){ if(prevRank==null) return `<span class="mv new">NEW</span>`; const d=prevRank-rk; if(d>0) return `<span class="mv up">▲${d}</span>`; if(d<0) return `<span class="mv dn">▼${-d}</span>`; return `<span class="mv sm">―</span>`; }
+function mvHtml(prevRank, rk){ if(prevRank===undefined) return ""; if(prevRank===null) return `<span class="mv new">NEW</span>`; const d=prevRank-rk; if(d>0) return `<span class="mv up">▲${d}</span>`; if(d<0) return `<span class="mv dn">▼${-d}</span>`; return `<span class="mv sm">―</span>`; }
 function renderRankPage(){ const rows=rankRows.slice(rankPage*50, rankPage*50+50); const off=rankPage*50;
  // Shared ranks for tied viewer counts (competition ranking, owner
  // decision 2026-11-30): a row's rank is 1 + the number of rows
