@@ -70,7 +70,7 @@ async function loadRanking(){ const j=await rankData(); paintRankChips();
  rankRows=filtered.filter(x=>!rankCat||x.category===rankCat).slice(0, 300);
  // Rank movement (2026-12-02): recompute the same filtered ranking
  // from the previous cycle's rows and attach each row's previous rank.
- { if(j.prev){ const pr=j.prev.filter(x=>(!rankSvc||x.service===rankSvc)&&(!rankLang||normLangFront(x.language)===rankLang)&&(!rankCat||x.category===rankCat)).slice().sort((a,b)=>(b.viewerCount||0)-(a.viewerCount||0));
+ { if(j.prev){ const pr=j.prev.filter(x=>(!rankSvc||x.service===rankSvc)&&(!rankLang||normLangFront(x.language)===rankLang)&&(!rankCat||x.category===rankCat)).slice().sort((a,b)=>(b.viewerCount||0)-(a.viewerCount||0)).slice(0,300);
    const pm=new Map(); let rnk=0, pv=null; pr.forEach((x,i)=>{ if(pv===null||x.viewerCount!==pv){ rnk=i+1; pv=x.viewerCount; } pm.set(x.id, rnk); });
    for(const x of rankRows) x.prevRank=pm.has(x.id)?pm.get(x.id):null; } }
  const capNote=$("#rankCapNote"); if(capNote){ capNote.textContent=T("rankTop300"); capNote.style.display=""; }
