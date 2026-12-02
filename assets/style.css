@@ -141,6 +141,10 @@ td .btn:hover{background:var(--accent);color:#fff}
   #sessWrap tr{display:table-row}
   #sessWrap th,#sessWrap td{display:table-cell;padding:7px 4px;font-size:12.5px;border-bottom:1px solid var(--line);overflow:hidden}
   #sessWrap .ttitle{white-space:nowrap;text-overflow:ellipsis}
+  #sessWrap th:nth-child(3),#sessWrap td:nth-child(3){display:none}
+  #sessWrap .ttitle{white-space:normal;text-overflow:clip}
+  #sessWrap .sttl{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  #sessWrap .chartBtn{display:block;margin-top:5px}
   #sessWrap th:nth-child(1){width:50px}#sessWrap th:nth-child(2){width:50px}#sessWrap th:nth-child(3){width:74px}#sessWrap th:nth-child(4){width:76px}#sessWrap th:nth-child(5){width:auto}
 }
 
