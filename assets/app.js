@@ -47,7 +47,7 @@ const LANGNAMES={japanese:"ja",english:"en",spanish:"es",portuguese:"pt",korean:
 const LANGDISPLAY={en:"English",es:"Español",pt:"Português",ja:"日本語",ko:"한국어",fr:"Français",de:"Deutsch",ru:"Русский",it:"Italiano",tr:"Türkçe",ar:"العربية",zh:"中文"};
 function normLangFront(v){ if(!v) return ""; let s=String(v).trim().toLowerCase().replace(/_/g,"-"); if(LANGNAMES[s]) return LANGNAMES[s]; s=s.split("-")[0]; if(LANGNAMES[s]) return LANGNAMES[s]; return s; }
 let rankDataCache=null, rankDataAt=0;
-async function rankData(){ if(rankDataCache && Date.now()-rankDataAt<60000) return rankDataCache; try{ const rows=await SB.rest("v_ranking?select=id,service,%22externalId%22,name,%22profileUrl%22,%22avatarUrl%22,%22thumbnailUrl%22,title,%22viewerCount%22,category,language&order=%22viewerCount%22.desc.nullslast&limit=1000"); rankDataCache={ranking:rows||[],facets:{languages:[],categories:{}}}; rankDataAt=Date.now(); }catch(e){ if(!rankDataCache) rankDataCache={ranking:[],facets:{languages:[]}}; } return rankDataCache; }
+async function rankData(){ if(rankDataCache && Date.now()-rankDataAt<60000) return rankDataCache; try{ const rows=await SB.rest("v_ranking?select=id,service,%22externalId%22,name,%22profileUrl%22,%22avatarUrl%22,%22thumbnailUrl%22,title,%22viewerCount%22,category,language&order=%22viewerCount%22.desc.nullslast&limit=1000"); let prev=[]; try{ prev=await SB.rest("v_ranking_prev?select=id,service,%22viewerCount%22,category,language&limit=1000")||[]; }catch(e){ prev=[]; } rankDataCache={ranking:rows||[],prev,facets:{languages:[],categories:{}}}; rankDataAt=Date.now(); }catch(e){ if(!rankDataCache) rankDataCache={ranking:[],prev:[],facets:{languages:[]}}; } return rankDataCache; }
 async function loadRanking(){ const j=await rankData(); paintRankChips();
  const all=j.ranking||[];
  // Stream-language select: options come from the live data (counts
@@ -68,9 +68,17 @@ async function loadRanking(){ const j=await rankData(); paintRankChips();
    sel.disabled=false; sel.innerHTML=`<option value="">${T("catAll")}</option>`+cats.map(c=>`<option value="${esc(c.name)}">${esc(c.name)} (${c.count})</option>`).join("");
    if(rankCat && !cc.has(rankCat)) rankCat=""; sel.value=rankCat; } }
  rankRows=filtered.filter(x=>!rankCat||x.category===rankCat).slice(0, 300);
+ // Rank movement (2026-12-02): recompute the same filtered ranking
+ // from the previous cycle's rows and attach each row's previous rank.
+ { const pr=(j.prev||[]).filter(x=>(!rankSvc||x.service===rankSvc)&&(!rankLang||normLangFront(x.language)===rankLang)&&(!rankCat||x.category===rankCat)).slice().sort((a,b)=>(b.viewerCount||0)-(a.viewerCount||0));
+   const pm=new Map(); let rnk=0, pv=null; pr.forEach((x,i)=>{ if(pv===null||x.viewerCount!==pv){ rnk=i+1; pv=x.viewerCount; } pm.set(x.id, rnk); });
+   for(const x of rankRows) x.prevRank=pm.has(x.id)?pm.get(x.id):null; }
  const capNote=$("#rankCapNote"); if(capNote){ capNote.textContent=T("rankTop300"); capNote.style.display=""; }
  if(rankPage>0 && rankPage*50>=rankRows.length) rankPage=0;
  renderRankPage();}
+/* Rank movement vs the previous check (~10 min ago), beside the rank
+   number on the same line so row height never changes (2026-12-02). */
+function mvHtml(prevRank, rk){ if(prevRank==null) return `<span class="mv new">NEW</span>`; const d=prevRank-rk; if(d>0) return `<span class="mv up">▲${d}</span>`; if(d<0) return `<span class="mv dn">▼${-d}</span>`; return `<span class="mv sm">―</span>`; }
 function renderRankPage(){ const rows=rankRows.slice(rankPage*50, rankPage*50+50); const off=rankPage*50;
  // Shared ranks for tied viewer counts (competition ranking, owner
  // decision 2026-11-30): a row's rank is 1 + the number of rows
@@ -78,7 +86,7 @@ function renderRankPage(){ const rows=rankRows.slice(rankPage*50, rankPage*50+50
  // following rank skips ahead. Computed from the top of the list
  // so a tie straddling a page break keeps one rank on both pages.
  const ranks=[]; for(let gi=0; gi<off+rows.length; gi++){ ranks.push(gi>0 && (rankRows[gi].viewerCount||0)===(rankRows[gi-1].viewerCount||0) ? ranks[gi-1] : gi+1); }
- $("#rankBody").innerHTML=rows.map((x,i)=>{ const rk=ranks[off+i]; const alt=i%2?" alt":""; const det=`<a class="btn sm" href="streamer.html?id=${x.id}">${T("detail")}</a>`; const accB=accBadge(x); return `<tr class="pair${alt}"><td><span class="medal ${rk<=3?"m"+rk:""}">${rk}</span></td><td><a class="sname" href="${esc(x.profileUrl)}" target="_blank" rel="noopener">${x.thumbnailUrl?`<img class="rthumb" loading="lazy" src="${esc(x.thumbnailUrl)}" alt="">`:'<span class="nothumb" style="width:56px;height:42px;font-size:8px;border-radius:6px">NO IMAGE</span>'}<span class="snm">${esc(x.name)}</span></a></td><td><span class="badge" style="background:${(SVC[x.service]&&SVC[x.service].color)||"#666"};color:${(SVC[x.service]&&SVC[x.service].fg)||"#fff"}">${esc(svcName(x.service))}</span></td><td class="ttitle">${esc(x.title||"")}${accB}</td><td class="vcell"><span class="vcount">${x.viewerCount!=null?x.viewerCount.toLocaleString():"—"}</span></td><td>${det}</td></tr><tr class="subrow${alt}"><td class="ttitle" colspan="4">${esc(x.title||"")}</td><td>${det}</td></tr>`; }).join("");
+ $("#rankBody").innerHTML=rows.map((x,i)=>{ const rk=ranks[off+i]; const alt=i%2?" alt":""; const det=`<a class="btn sm" href="streamer.html?id=${x.id}">${T("detail")}</a>`; const accB=accBadge(x); return `<tr class="pair${alt}"><td><span class="medal ${rk<=3?"m"+rk:""}">${rk}</span>${mvHtml(x.prevRank, rk)}</td><td><a class="sname" href="${esc(x.profileUrl)}" target="_blank" rel="noopener">${x.thumbnailUrl?`<img class="rthumb" loading="lazy" src="${esc(x.thumbnailUrl)}" alt="">`:'<span class="nothumb" style="width:56px;height:42px;font-size:8px;border-radius:6px">NO IMAGE</span>'}<span class="snm">${esc(x.name)}</span></a></td><td><span class="badge" style="background:${(SVC[x.service]&&SVC[x.service].color)||"#666"};color:${(SVC[x.service]&&SVC[x.service].fg)||"#fff"}">${esc(svcName(x.service))}</span></td><td class="ttitle">${esc(x.title||"")}${accB}</td><td class="vcell"><span class="vcount">${x.viewerCount!=null?x.viewerCount.toLocaleString():"—"}</span></td><td>${det}</td></tr><tr class="subrow${alt}"><td class="ttitle" colspan="4">${esc(x.title||"")}</td><td>${det}</td></tr>`; }).join("");
  const pg=$("#rankPager"); if(pg){ const pages=Math.max(1, Math.ceil(rankRows.length/50));
   pg.innerHTML = pages>1 ? `${rankPage>0?`<button class="btn" id="rkPrev">${T("prev")}</button>`:""}<span style="color:var(--muted);font-size:13px">${rankPage+1} / ${pages}</span>${rankPage<pages-1?`<button class="btn" id="rkNext">${T("next")}</button>`:""}` : "";
   const pv=$("#rkPrev"), nx=$("#rkNext"); if(pv) pv.onclick=()=>{ rankPage--; renderRankPage(); }; if(nx) nx.onclick=()=>{ rankPage++; renderRankPage(); }; } }
