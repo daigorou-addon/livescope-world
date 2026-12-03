@@ -261,6 +261,31 @@ const langSel=$("#langSel"); if(langSel) langSel.onchange=e=>{ window.I18N.set(e
 applyI18n();
 if(new URLSearchParams(location.search).get("view")==="history"){ const hb=document.querySelector('[data-view="history"]'); if(hb) hb.click(); }
 if(new URLSearchParams(location.search).get("view")==="favs"){ const fb=document.querySelector('[data-view="favs"]'); if(fb) fb.click(); }
-load(); loadRanking(); const pollMs=((window.SITE_CONFIG&&window.SITE_CONFIG.pollSec)||60)*1000; setInterval(()=>{ if(!document.hidden) loadRanking(); }, pollMs); setInterval(()=>{ if(!document.hidden) load(); }, pollMs); document.addEventListener("visibilitychange",()=>{ if(!document.hidden){ load(); loadRanking(); } });
+load(); loadRanking();
+// Idle backoff (2026-12-03): the data itself changes at most every
+// 10 minutes (the sync cadence), so a tab nobody has touched for an
+// hour gains nothing from the normal refresh rate - and a forgotten
+// FOREGROUND tab is the one case that can eat the free daily
+// request quota on its own (~1,700 requests/day at the normal
+// rate). After 1 hour without any interaction the interval
+// stretches to 10 minutes (~500 requests/day for a tab left open
+// around the clock); any pointer, key, wheel or touch input
+// restores the normal rate.
+let lastTouch = Date.now();
+const pollBaseMs = ((window.SITE_CONFIG && window.SITE_CONFIG.pollSec) || 60) * 1000;
+const pollDelay = () => (Date.now() - lastTouch > 3600000) ? 600000 : pollBaseMs;
+let pollTimer = 0;
+function schedulePoll(){ clearTimeout(pollTimer); pollTimer = setTimeout(()=>{ if(!document.hidden){ load(); loadRanking(); } schedulePoll(); }, pollDelay()); }
+for(const ev of ["pointerdown","keydown","wheel","touchstart"]) addEventListener(ev, ()=>{
+  const wasIdle = Date.now() - lastTouch > 3600000;
+  lastTouch = Date.now();
+  // First touch after an idle stretch: refresh right away and
+  // re-arm the timer at the normal rate, instead of letting the
+  // already-scheduled 10-minute tick run first (external review,
+  // 2026-12-03).
+  if(wasIdle){ if(!document.hidden){ load(); loadRanking(); } schedulePoll(); }
+}, { passive: true });
+schedulePoll();
+document.addEventListener("visibilitychange",()=>{ if(!document.hidden){ load(); loadRanking(); } });
 // Returning to the tab refreshes immediately instead of waiting for the next poll tick.
 document.addEventListener("visibilitychange", ()=>{ if(!document.hidden) load(); });
