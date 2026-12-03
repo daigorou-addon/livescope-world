@@ -143,6 +143,12 @@ async function main(){
     for(const h of hist){ if(!h.started_at || new Date(h.started_at).getTime()<cut7) continue; const pa=pastMap[h.id]; if(pa) add(pa.points, pa.step); }
     if(samples.live && s.isLive && (!s.startedAt || new Date(s.startedAt).getTime()>=cut7)) add(samples.live.points, samples.live.step);
     return sw? Math.round(sv/sw) : null; })();
+  // The history table is labelled "last 7 days" (and the note under
+  // it promises about a week), but sessions stay in the DB a day
+  // longer as a buffer - so the table applies the same cut7 the
+  // stats above use. A still-open session always shows. The chart
+  // fallback keeps the unfiltered list (most recent session).
+  const hist7=hist.filter(h=>!h.ended_at || (h.started_at && new Date(h.started_at).getTime()>=cut7));
   $("#detailBody").innerHTML=`
   <h2>${esc(s.name)} <span class="badge" style="background:${(SVC[s.service]&&SVC[s.service].color)||"#666"};color:${(SVC[s.service]&&SVC[s.service].fg)||"#fff"}">${esc(svcName(s.service))}</span></h2>
   <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start;margin-bottom:12px">
@@ -160,7 +166,7 @@ async function main(){
   <div id="chartZone">${chartBlock(curChart)}</div>
   ${schedHtml(hist, "#3fb950", new Set(hist.filter(h=>chartFor(h)).map(h=>h.id)))}
   <h3>${T("historyH")}</h3>
-  ${hist.length? `<div class="tblwrap" id="sessWrap"><table class="stable"><thead><tr><th>${T("thStart")}</th><th>${T("thEnd")}</th><th>${T("thDuration")}</th><th>${T("statPeak")}</th><th>${T("thTitle")}</th></tr></thead><tbody>${hist.map(h=>{ const dur=h.started_at? durText(((h.ended_at?new Date(h.ended_at):new Date())-new Date(h.started_at))) : ""; const fd=x=>{ if(!x) return ""; const s=fmtDT(x); if(window.innerWidth<=900){ const p=s.split(" "); return p[0]+"<br>"+(p[1]||""); } return s; };
+  ${hist7.length? `<div class="tblwrap" id="sessWrap"><table class="stable"><thead><tr><th>${T("thStart")}</th><th>${T("thEnd")}</th><th>${T("thDuration")}</th><th>${T("statPeak")}</th><th>${T("thTitle")}</th></tr></thead><tbody>${hist7.map(h=>{ const dur=h.started_at? durText(((h.ended_at?new Date(h.ended_at):new Date())-new Date(h.started_at))) : ""; const fd=x=>{ if(!x) return ""; const s=fmtDT(x); if(window.innerWidth<=900){ const p=s.split(" "); return p[0]+"<br>"+(p[1]||""); } return s; };
     return `<tr><td>${fd(h.started_at)}</td><td>${h.ended_at?fd(h.ended_at):T("liveNow")}</td><td>${dur}</td><td>${h.peak_viewers?h.peak_viewers.toLocaleString():"—"}</td><td class="ttitle"><span class="sttl">${esc(cut(h.title,40))}</span>${accBadge(s.service, h)}${chartFor(h)?` <button class="btn sm chartBtn" data-sid="${h.id}" type="button">${T("chartBtn")}</button>`:""}</td></tr>`; }).join("")}</tbody></table></div>` : `<p style="font-size:13px">${T("noHistory")}</p>`}
   <p style="color:var(--muted);font-size:12px;margin-top:8px">${T("retentionNote")}</p>`;
   const fb=$("#favBtn");
