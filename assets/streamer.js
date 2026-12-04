@@ -143,6 +143,9 @@ async function main(){
     for(const h of hist){ if(!h.started_at || new Date(h.started_at).getTime()<cut7) continue; const pa=pastMap[h.id]; if(pa) add(pa.points, pa.step); }
     if(samples.live && s.isLive && (!s.startedAt || new Date(s.startedAt).getTime()>=cut7)) add(samples.live.points, samples.live.step);
     return sw? Math.round(sv/sw) : null; })();
+  // Per-session average for the history table, from the same points
+  // (the live session uses the live series). Display-side only.
+  const sessAvg=(h)=>{ const pa=pastMap[h.id]; const src=pa || (!h.ended_at ? samples.live : null); if(!src) return null; let sw=0, sv=0; const w=src.step||10; for(const p of src.points||[]){ if(p==null) continue; sv+=p*w; sw+=w; } return sw? Math.round(sv/sw) : null; };
   // The history table is labelled "last 7 days" (and the note under
   // it promises about a week), but sessions stay in the DB a day
   // longer as a buffer - so the table applies the same cut7 the
@@ -166,8 +169,8 @@ async function main(){
   <div id="chartZone">${chartBlock(curChart)}</div>
   ${schedHtml(hist, "#3fb950", new Set(hist.filter(h=>chartFor(h)).map(h=>h.id)))}
   <h3>${T("historyH")}</h3>
-  ${hist7.length? `<div class="tblwrap" id="sessWrap"><table class="stable"><thead><tr><th>${T("thStart")}</th><th>${T("thEnd")}</th><th>${T("thDuration")}</th><th>${T("statPeak")}</th><th>${T("thTitle")}</th></tr></thead><tbody>${hist7.map(h=>{ const dur=h.started_at? durText(((h.ended_at?new Date(h.ended_at):new Date())-new Date(h.started_at))) : ""; const fd=x=>{ if(!x) return ""; const s=fmtDT(x); if(window.innerWidth<=900){ const p=s.split(" "); return p[0]+"<br>"+(p[1]||""); } return s; };
-    return `<tr><td>${fd(h.started_at)}</td><td>${h.ended_at?fd(h.ended_at):T("liveNow")}</td><td>${dur}</td><td>${h.peak_viewers?h.peak_viewers.toLocaleString():"—"}</td><td class="ttitle"><span class="sttl">${esc(cut(h.title,40))}</span>${accBadge(s.service, h)}${chartFor(h)?` <button class="btn sm chartBtn" data-sid="${h.id}" type="button">${T("chartBtn")}</button>`:""}</td></tr>`; }).join("")}</tbody></table></div>` : `<p style="font-size:13px">${T("noHistory")}</p>`}
+  ${hist7.length? `<div class="tblwrap" id="sessWrap"><table class="stable"><thead><tr><th>${T("thStart")}</th><th>${T("thEnd")}</th><th>${T("thDuration")}</th><th>${T("statPeak")}</th><th>${T("thAvg")}</th><th>${T("thTitle")}</th></tr></thead><tbody>${hist7.map(h=>{ const dur=h.started_at? durText(((h.ended_at?new Date(h.ended_at):new Date())-new Date(h.started_at))) : ""; const fd=x=>{ if(!x) return ""; const s=fmtDT(x); if(window.innerWidth<=900){ const p=s.split(" "); return p[0]+"<br>"+(p[1]||""); } return s; };
+    const av=sessAvg(h); return `<tr><td>${fd(h.started_at)}</td><td>${h.ended_at?fd(h.ended_at):T("liveNow")}</td><td>${dur}</td><td>${h.peak_viewers?h.peak_viewers.toLocaleString():"—"}</td><td>${av!=null?av.toLocaleString():"—"}</td><td class="ttitle"><span class="sttl">${esc(cut(h.title,40))}</span>${accBadge(s.service, h)}${chartFor(h)?` <button class="btn sm chartBtn" data-sid="${h.id}" type="button">${T("chartBtn")}</button>`:""}</td></tr>`; }).join("")}</tbody></table></div>` : `<p style="font-size:13px">${T("noHistory")}</p>`}
   <p style="color:var(--muted);font-size:12px;margin-top:8px">${T("retentionNote")}</p>`;
   const fb=$("#favBtn");
   if(fb){ const same=x=>x.service===s.service&&String(x.externalId).toLowerCase()===String(s.externalId).toLowerCase();
