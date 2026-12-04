@@ -147,6 +147,7 @@ td .btn:hover{background:var(--accent);color:#fff}
   #sessWrap .sttl{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
   #sessWrap .chartBtn{display:block;margin-top:5px}
   #sessWrap th:nth-child(1){width:50px}#sessWrap th:nth-child(2){width:50px}#sessWrap th:nth-child(3){width:74px}#sessWrap th:nth-child(4){width:76px}#sessWrap th:nth-child(5){width:auto}
+  #sessWrap .avgv{font-size:10px}
 }
 
 /* ===== PC only: red neon edge on the left of the hovered row ===== */
