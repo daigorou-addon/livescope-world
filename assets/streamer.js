@@ -57,15 +57,22 @@ function chartSvg(points, step, startedAt, width){
   }
   return `<svg viewBox="0 0 ${W} ${H}" role="img">${g}${fills}${v}${paths}${dots}${xl}</svg>`;
 }
-function schedHtml(hist, color, chartIds){ const days=[...Array(7)].map((_,i)=>{ const d=new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate()-i); return d; });
+function schedHtml(hist, color, chartIds, gapMap){ const days=[...Array(7)].map((_,i)=>{ const d=new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate()-i); return d; });
  const head=`<div></div><div class="sbarHead">${[...Array(24)].map((_,h)=>h%3===0?`<span style="left:${(h/24*100).toFixed(2)}%">${h}</span>`:"").join("")}</div>`;
  const rows=days.map(d0=>{ const label=`${d0.getMonth()+1}/${d0.getDate()}`; const d1=d0.getTime()+86400000;
    let segs="";
    for(const s of hist){ if(!s.started_at) continue; const st=new Date(s.started_at).getTime(), en=s.ended_at?new Date(s.ended_at).getTime():Date.now();
      const os=Math.max(st,d0.getTime()), oe=Math.min(en,d1); if(oe<=os) continue;
-     const l=(os-d0.getTime())/86400000*100, w=Math.max(0.35,(oe-os)/86400000*100);
      const cb=!!(chartIds&&chartIds.has(s.id));
-     segs+=`<div class="sseg${cb?" segBtn":""}"${cb?` data-sid="${s.id}"`:""} style="left:${l.toFixed(2)}%;width:${w.toFixed(2)}%;background:${color}" title="${esc(fmtDT(s.started_at)+" 〜 "+(s.ended_at?fmtDT(s.ended_at):T("liveNow")))}"></div>`; }
+     const ttl=esc(fmtDT(s.started_at)+" 〜 "+(s.ended_at?fmtDT(s.ended_at):T("liveNow")));
+     /* A reopened session (closed during a signal drop, then resumed
+        under the same id) is cut at the offline window the sync had
+        judged it ended, so the band shows the same break the viewer
+        chart does instead of painting over it. (2026-12-10.) */
+     const gp=gapMap?gapMap.get(s.id):null;
+     const spans=gp? [[os,Math.min(oe,gp[0])],[Math.max(os,gp[1]),oe]] : [[os,oe]];
+     for(const [a,b] of spans){ if(b<=a) continue; const l=(a-d0.getTime())/86400000*100, w=Math.max(0.35,(b-a)/86400000*100);
+       segs+=`<div class="sseg${cb?" segBtn":""}"${cb?` data-sid="${s.id}"`:""} style="left:${l.toFixed(2)}%;width:${w.toFixed(2)}%;background:${color}" title="${ttl}"></div>`; } }
    return `<div class="sl">${label}</div><div class="sbar">${segs}</div>`; }).join("");
  return `<h3>${T("schedH")}</h3>${chartIds&&chartIds.size?`<p class="schedNote">${T("schedNote")}</p>`:""}<div class="sched">${head}${rows}</div>`; }
 function weekData(hist){ const days=[...Array(7)].map((_,i)=>{ const d=new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate()-(6-i)); return d; });
@@ -95,15 +102,45 @@ async function main(){
   if(!s){ $("#detailBody").innerHTML="<p>not found</p>"; return; }
   const pastMap=samples.past||{};
   /* Chart data for a session: the live series while it is open,
-     otherwise the series stored on the session row. */
+     otherwise the series stored on the session row. A session that
+     was closed by mistake and reopened (a weak-signal streamer whose
+     stream dropped off the provider list, then came back with the
+     same session id) holds BOTH: the stored segment from before the
+     drop and the in-flight series since the return. Stitch them on
+     one 10-minute grid - segment one from the session start, the
+     live segment back from the last check, the offline time between
+     left blank - so the charts show the whole broadcast instead of
+     only the part after the reconnect. (2026-12-10, same fix as JP.
+     Sessions recorded after the 2026-12-10 sync change split into
+     two rows instead of reopening, so this serves older rows.) */
+  const stitch=(h, pa, live)=>{
+    const step=10, startT=new Date(h.started_at).getTime();
+    const endT=new Date(s.checkedAt||new Date().toISOString()).getTime();
+    if(isNaN(startT)||isNaN(endT)||endT<=startT) return null;
+    const n=Math.floor((endT-startT)/600000)+1;
+    if(n<2||n>1440) return null;
+    const pts=new Array(n).fill(null);
+    const put=(arr, stp, fromStart)=>{ const span=Math.max(1, Math.round((stp||10)/10));
+      arr.forEach((p,i)=>{ if(p==null) return;
+        const t=fromStart? startT+i*(stp||10)*60000 : endT-(arr.length-1-i)*(stp||10)*60000;
+        const idx=Math.round((t-startT)/600000);
+        for(let k=0;k<span;k++){ const j=fromStart? idx+k : idx-(span-1-k); if(j>=0&&j<n) pts[j]=p; } }); };
+    if(pa) put(pa.points, pa.step, true);
+    if(live) put(live.points, live.step, false);
+    return {step, points:pts, sess:h, endAt:new Date(endT).toISOString(), fromStart:true};
+  };
   const chartFor=(h)=>{ if(!h) return null;
-    if(!h.ended_at && samples.live) return {step:samples.live.step, points:samples.live.points, sess:h, endAt:(s.checkedAt||new Date().toISOString())};
+    if(!h.ended_at){ const pa=pastMap[h.id];
+      if(samples.live){ if(pa && pa.points && pa.points.length){ const st=stitch(h, pa, samples.live); if(st) return st; }
+        return {step:samples.live.step, points:samples.live.points, sess:h, endAt:(s.checkedAt||new Date().toISOString())}; }
+      return pa ? {step:pa.step, points:pa.points, sess:h, endAt:h.ended_at} : null; }
     const p=pastMap[h.id]; return p ? {step:p.step, points:p.points, sess:h, endAt:h.ended_at} : null; };
   /* Series are anchored from their END: the last point was recorded
      at endAt (last check while live / the close time). Anchoring
      from started_at would misplace every point of a session that
      was already live when recording began (2026-11-29 deploy). */
-  const effStart=(c)=>{ const ea=new Date(c.endAt).getTime();
+  const effStart=(c)=>{ if(c.fromStart && c.sess) return c.sess.started_at;
+    const ea=new Date(c.endAt).getTime();
     if(isNaN(ea)) return c.sess?c.sess.started_at:c.startedAt;
     return new Date(ea-(c.points.length-1)*(c.step||10)*60000).toISOString(); };
   /* Summary view: every session overlapping TODAY (local 00:00 to
@@ -145,13 +182,23 @@ async function main(){
     return sw? Math.round(sv/sw) : null; })();
   // Per-session average for the history table, from the same points
   // (the live session uses the live series). Display-side only.
-  const sessAvg=(h)=>{ const pa=pastMap[h.id]; const src=pa || (!h.ended_at ? samples.live : null); if(!src) return null; let sw=0, sv=0; const w=src.step||10; for(const p of src.points||[]){ if(p==null) continue; sv+=p*w; sw+=w; } return sw? Math.round(sv/sw) : null; };
+  const sessAvg=(h)=>{ const pa=pastMap[h.id]; const lv=!h.ended_at ? samples.live : null; if(!pa && !lv) return null; let sw=0, sv=0; const add=(src)=>{ if(!src) return; const w=src.step||10; for(const p of src.points||[]){ if(p==null) continue; sv+=p*w; sw+=w; } }; add(pa); add(lv); return sw? Math.round(sv/sw) : null; };
   // The history table is labelled "last 7 days" (and the note under
   // it promises about a week), but sessions stay in the DB a day
   // longer as a buffer - so the table applies the same cut7 the
   // stats above use. A still-open session always shows. The chart
   // fallback keeps the unfiltered list (most recent session).
   const hist7=hist.filter(h=>!h.ended_at || (h.started_at && new Date(h.started_at).getTime()>=cut7));
+  /* Offline windows of reopened sessions, from their stitched
+     charts: the blank run inside the chart is the time the sync had
+     judged the stream ended. The schedule band is cut there and the
+     history duration excludes it, matching the charts. */
+  const gapMap=new Map();
+  for(const h of hist){ if(h.ended_at) continue; const c=chartFor(h); if(!c || !c.fromStart) continue;
+    const t0=new Date(effStart(c)).getTime(); let run=null;
+    c.points.forEach((p,i)=>{ if(p==null){ if(!run) run=[i,i]; else run[1]=i; } else if(run && run[0]>0){ gapMap.set(h.id, [t0+run[0]*(c.step||10)*60000, t0+(run[1]+1)*(c.step||10)*60000]); run=null; } });
+    if(run && run[0]>0 && !gapMap.has(h.id)) gapMap.set(h.id, [t0+run[0]*(c.step||10)*60000, t0+(run[1]+1)*(c.step||10)*60000]);
+  }
   $("#detailBody").innerHTML=`
   <h2>${esc(s.name)} <span class="badge" style="background:${(SVC[s.service]&&SVC[s.service].color)||"#666"};color:${(SVC[s.service]&&SVC[s.service].fg)||"#fff"}">${esc(svcName(s.service))}</span></h2>
   <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start;margin-bottom:12px">
@@ -167,9 +214,9 @@ async function main(){
   <p style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn primary" href="${esc(s.profileUrl)}" target="_blank" rel="noopener">${T("watch")}</a><button class="btn" id="favBtn" type="button"></button></p>
   </div></div>
   <div id="chartZone">${chartBlock(curChart)}</div>
-  ${schedHtml(hist, "#3fb950", new Set(hist.filter(h=>chartFor(h)).map(h=>h.id)))}
+  ${schedHtml(hist, "#3fb950", new Set(hist.filter(h=>chartFor(h)).map(h=>h.id)), gapMap)}
   <h3>${T("historyH")}</h3>
-  ${hist7.length? `<div class="tblwrap" id="sessWrap"><table class="stable"><thead><tr><th>${T("thStart")}</th><th>${T("thEnd")}</th><th>${T("thDuration")}</th><th>${T("statPeak")}</th><th>${T("thTitle")}</th></tr></thead><tbody>${hist7.map(h=>{ const dur=h.started_at? durText(((h.ended_at?new Date(h.ended_at):new Date())-new Date(h.started_at))) : ""; const fd=x=>{ if(!x) return ""; const s=fmtDT(x); if(window.innerWidth<=900){ const p=s.split(" "); return p[0]+"<br>"+(p[1]||""); } return s; };
+  ${hist7.length? `<div class="tblwrap" id="sessWrap"><table class="stable"><thead><tr><th>${T("thStart")}</th><th>${T("thEnd")}</th><th>${T("thDuration")}</th><th>${T("statPeak")}</th><th>${T("thTitle")}</th></tr></thead><tbody>${hist7.map(h=>{ const gp=gapMap.get(h.id); const dur=h.started_at? durText(((h.ended_at?new Date(h.ended_at):new Date())-new Date(h.started_at)-(gp?gp[1]-gp[0]:0))) : ""; const fd=x=>{ if(!x) return ""; const s=fmtDT(x); if(window.innerWidth<=900){ const p=s.split(" "); return p[0]+"<br>"+(p[1]||""); } return s; };
     const av=sessAvg(h); return `<tr><td>${fd(h.started_at)}</td><td>${h.ended_at?fd(h.ended_at):T("liveNow")}</td><td>${dur}</td><td class="vcell">${h.peak_viewers?h.peak_viewers.toLocaleString():"—"}<span class="avgv">${T("avgShort")} ${av!=null?av.toLocaleString():"—"}</span></td><td class="ttitle"><span class="sttl">${esc(cut(h.title,40))}</span>${accBadge(s.service, h)}${chartFor(h)?` <button class="btn sm chartBtn" data-sid="${h.id}" type="button">${T("chartBtn")}</button>`:""}</td></tr>`; }).join("")}</tbody></table></div>` : `<p style="font-size:13px">${T("noHistory")}</p>`}
   <p style="color:var(--muted);font-size:12px;margin-top:8px">${T("retentionNote")}</p>`;
   const fb=$("#favBtn");
