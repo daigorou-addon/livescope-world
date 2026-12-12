@@ -214,3 +214,34 @@ html[data-theme="light"]{--accb:#0877aa}
   .bridgeShort{display:inline}
   .rankSelRow{display:contents}
 }
+
+/* favorite comparison (2026-12-12) */
+.cmpbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 10px}
+.cmpbar .btn:disabled{opacity:.45;cursor:default}
+.cmpnote{color:var(--muted);font-size:12.5px}
+.cmpcheck{width:18px;height:18px;flex:none;cursor:pointer;accent-color:var(--accent);margin:0}
+#favCompare{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 12px}
+#favCompare svg{width:100%;height:auto;display:block}
+.cmphead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.cmphead h3{margin:0 0 8px;font-size:15px}
+.cmplegend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;margin:0 0 8px}
+.cmpswatch{display:inline-block;width:14px;height:4px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.cmpcards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 0 12px}
+.cmpcard{min-width:0;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.cmpcardname{display:flex;align-items:center;gap:8px;min-width:0;font-size:17px;font-weight:700;margin:0 0 14px}
+.cmpdot{width:12px;height:12px;border-radius:50%;flex:none}
+.cmpcardtitle{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmpcardname .badge{flex:none}
+.cmpstats{display:grid;grid-template-columns:1.05fr 1.05fr .8fr 1.35fr;gap:12px}
+.cmpstat{min-width:0}
+.cmpstat b{display:block;font-size:clamp(18px,2vw,26px);line-height:1.15;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:-.02em}
+.cmpstat span{display:block;color:var(--muted);font-size:12px;line-height:1.35;margin-top:3px;overflow-wrap:anywhere}
+@media(max-width:900px){ .cmpcards{grid-template-columns:minmax(0,1fr)} }
+@media(max-width:640px){ .cmpcard{padding:12px 14px} .cmpstats{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:12px 16px} .cmpstat b{font-size:min(23px,5.9vw)} }
+.cmpwrap{overflow-x:auto}
+.cmptable{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}
+.cmptable{min-width:0;table-layout:auto}
+.cmptable th{overflow-wrap:anywhere;letter-spacing:0}
+.cmptable th,.cmptable td{border:1px solid var(--line);padding:6px 10px;text-align:right}
+.cmptable th:first-child{text-align:left;font-weight:600}
+@media(max-width:900px){ .cmptable{font-size:12px} .cmptable th,.cmptable td{padding:5px 6px} }

@@ -176,6 +176,192 @@ function paintFavTagChips(favs){
   box.querySelectorAll("[data-favtag]").forEach(b=>b.onclick=()=>{ favTag=favTag===b.dataset.favtag?"":b.dataset.favtag; renderFavs(); });
 }
 
+/* Favorite comparison (2026-12-12): pick 2-8 favorites in this list
+   and overlay today's viewer trend (local 00:00-24:00, 10-minute
+   slots, gaps left blank - the same shape as the detail page's
+   today chart). Only favorites can be compared; there is no entry
+   point anywhere else. Data is fetched only when Compare is pressed,
+   from the same detail data the streamer page uses, so normal
+   browsing costs nothing extra. Colors carry no rank meaning. */
+const CMP_COLORS=["#f85149","#58a6ff","#3fb950","#e8930c","#bc8cff","#1fb4e6","#f778ba","#d4a017"];
+let cmpSel=[], cmpLast=null, favResolvedByKey=new Map();
+function paintCmpBar(msg){
+  const bar=$("#favCmpBar"); if(!bar) return;
+  const n=cmpSel.length;
+  bar.innerHTML=loadFavs().length?`<span class="cmpnote">${T("cmpHint")}</span><button type="button" class="btn sm" id="cmpBtn"${n<2?" disabled":""}>${T("cmpBtn")}${n?` (${n})`:""}</button>${n?`<button type="button" class="btn sm" id="cmpClear">${T("cmpClear")}</button>`:""}<span class="cmpnote" id="cmpMsg">${esc(msg||"")}</span>`:"";
+  const b=$("#cmpBtn"); if(b) b.onclick=runCompare;
+  const c=$("#cmpClear"); if(c) c.onclick=()=>{ cmpSel=[]; cmpLast=null; const p=$("#favCompare"); if(p){ p.hidden=true; p.innerHTML=""; } renderFavs(); };
+}
+async function runCompare(){
+  const people=cmpSel.map(k=>favResolvedByKey.get(k)).filter(Boolean);
+  if(people.length<2) return;
+  const panel=$("#favCompare"); if(!panel) return;
+  panel.hidden=false; panel.innerHTML=`<p class="cmpnote">${T("cmpLoading")}</p>`;
+  cmpLast=(await fetchCmpData(people)).map((r,i)=>Object.assign(r,{key:people[i].key}));
+  renderCmpPanel(cmpLast);
+  panel.scrollIntoView({behavior:"smooth",block:"nearest"});
+}
+/* One person's today slots + stats from detail data, mirroring the
+   detail page: chartFor/stitch/effStart/dayChart and the 7-day
+   average are the same calculations as streamer.js. */
+function cmpSummarize(p, s, hist, samples){
+  const pastMap=(samples&&samples.past)||{};
+  const stitch=(h, pa, live)=>{
+    const step=10, startT=new Date(h.started_at).getTime();
+    const endT=new Date(s.checkedAt||new Date().toISOString()).getTime();
+    if(isNaN(startT)||isNaN(endT)||endT<=startT) return null;
+    const n=Math.floor((endT-startT)/600000)+1;
+    if(n<2||n>1440) return null;
+    const pts=new Array(n).fill(null);
+    const put=(arr, stp, fromStart)=>{ const span=Math.max(1, Math.round((stp||10)/10));
+      arr.forEach((v,i)=>{ if(v==null) return;
+        const t=fromStart? startT+i*(stp||10)*60000 : endT-(arr.length-1-i)*(stp||10)*60000;
+        const idx=Math.round((t-startT)/600000);
+        for(let k=0;k<span;k++){ const j=fromStart? idx+k : idx-(span-1-k); if(j>=0&&j<n) pts[j]=v; } }); };
+    if(pa) put(pa.points, pa.step, true);
+    if(live) put(live.points, live.step, false);
+    return {step, points:pts, sess:h, endAt:new Date(endT).toISOString(), fromStart:true};
+  };
+  const chartFor=(h)=>{ if(!h) return null;
+    if(!h.ended_at){ const pa=pastMap[h.id];
+      if(samples&&samples.live){ if(pa && pa.points && pa.points.length){ const st=stitch(h, pa, samples.live); if(st) return st; }
+        return {step:samples.live.step, points:samples.live.points, sess:h, endAt:(s.checkedAt||new Date().toISOString())}; }
+      return pa ? {step:pa.step, points:pa.points, sess:h, endAt:h.ended_at} : null; }
+    const q=pastMap[h.id]; return q ? {step:q.step, points:q.points, sess:h, endAt:h.ended_at} : null; };
+  const effStart=(c)=>{ if(c.fromStart && c.sess) return c.sess.started_at;
+    const ea=new Date(c.endAt).getTime();
+    if(isNaN(ea)) return c.sess?c.sess.started_at:null;
+    return new Date(ea-(c.points.length-1)*(c.step||10)*60000).toISOString(); };
+  const d0=new Date(); d0.setHours(0,0,0,0); const w0=d0.getTime(), w1=w0+86400000;
+  const slots=new Array(144).fill(null);
+  for(const h of hist){ const c=chartFor(h); if(!c) continue; const st=new Date(effStart(c)).getTime(); if(isNaN(st)) continue;
+    const span=Math.max(1, Math.round((c.step||10)/10));
+    c.points.forEach((v,i)=>{ if(v==null) return; const idx=Math.min(143, Math.round((st+i*(c.step||10)*60000-w0)/600000));
+      for(let k=0;k<span;k++){ const j=idx+k; if(j>=0 && j<144) slots[j]=v; } }); }
+  const vals=slots.filter(v=>v!=null);
+  const todaySess=hist.filter(h=>h.started_at && new Date(h.started_at).getTime()<w1 && (h.ended_at?new Date(h.ended_at).getTime():Date.now())>w0);
+  let peak=null, peakAt=null;
+  if(vals.length){ peak=Math.max(...vals); peakAt=w0+slots.indexOf(peak)*600000; }
+  else if(todaySess.length){ const pk=Math.max(...todaySess.map(h=>h.peak_viewers||0)); if(pk) peak=pk; }
+  const avg=vals.length? Math.round(vals.reduce((a,b)=>a+b,0)/vals.length) : null;
+  const startedAt=todaySess.length? todaySess.map(h=>h.started_at).sort()[0] : null;
+  /* Today's streamed time: clip every session that overlaps today to
+     the local day (a live session runs to now), then sum them, so
+     breaks between split sessions are excluded. A reopened live
+     session also drops its offline window, as the detail page's
+     history duration does. */
+  const nowMs=Date.now(); let gapUsed=false;
+  const durationMs=todaySess.length? todaySess.reduce((sum,h)=>{
+    const st0=new Date(h.started_at).getTime(); if(isNaN(st0)) return sum;
+    const en0=h.ended_at?new Date(h.ended_at).getTime():nowMs; if(isNaN(en0)) return sum;
+    const st=Math.max(w0,st0), en=Math.min(w1,nowMs,en0);
+    if(en<=st) return sum;
+    let dur=en-st;
+    if(!h.ended_at && !gapUsed){ const pa=pastMap[h.id];
+      if(pa && pa.points && pa.points.length && samples && samples.live && samples.live.points && samples.live.points.length){
+        const g1=st0+(pa.points.length-1)*(pa.step||10)*60000;
+        const g2=new Date(s.checkedAt||nowMs).getTime()-(samples.live.points.length-1)*(samples.live.step||10)*60000;
+        if(g2-g1>=300000){ dur-=Math.max(0,Math.min(en,g2)-Math.max(st,g1)); gapUsed=true; } } }
+    return sum+Math.max(0,dur);
+  },0) : null;
+  const cut7=Date.now()-7*86400000;
+  const avg7=(()=>{ let sw=0, sv=0;
+    const add=(pts,step)=>{ const w=step||10; for(const v of pts||[]){ if(v==null) continue; sv+=v*w; sw+=w; } };
+    for(const h of hist){ if(!h.started_at || new Date(h.started_at).getTime()<cut7) continue; const pa=pastMap[h.id]; if(pa) add(pa.points, pa.step); }
+    if(samples&&samples.live && s.isLive && (!s.startedAt || new Date(s.startedAt).getTime()>=cut7)) add(samples.live.points, samples.live.step);
+    return sw? Math.round(sv/sw) : null; })();
+  return {name:s.name||p.name, service:p.service, slots, peak, peakAt, avg, avg7, startedAt, durationMs,
+    notToday:!todaySess.length && !vals.length,
+    current:(s.isLive && s.viewerCount!=null)? s.viewerCount : null};
+}
+function cmpChartSvg(results, width){
+  const all=results.flatMap(r=>r.error?[]:r.slots.filter(v=>v!=null));
+  if(!all.length) return "";
+  const W=Math.max(280, Math.min(1600, Math.round(width||640))), H=180, pl=46,pr=10,pt=8,pb=18,pw=W-pl-pr,ph=H-pt-pb;
+  const rawMax=Math.max(...all)||1;
+  const pow=Math.pow(10, Math.max(0, String(Math.max(1,Math.floor(rawMax))).length-1));
+  let yMax=pow*10; for(const v of [1,2,5,10]){ if(pow*v>=rawMax){ yMax=pow*v; break; } }
+  const X=i=>pl+pw*i/143, Y=v=>pt+ph-(v/yMax)*ph;
+  let g="";
+  for(const f of [0,0.25,0.5,0.75,1]){ const y=pt+ph*f;
+    g+=`<line class="chartGrid" x1="${pl}" y1="${y.toFixed(1)}" x2="${W-pr}" y2="${y.toFixed(1)}"/><text class="chartTxt" x="${pl-4}" y="${(y+3).toFixed(1)}" text-anchor="end">${Math.round(yMax*(1-f)).toLocaleString()}</text>`; }
+  for(let h=0;h<=24;h+=(W<460?6:3)){ const x=pl+pw*h/24;
+    g+=`<line class="chartGridV" x1="${x.toFixed(1)}" y1="${pt}" x2="${x.toFixed(1)}" y2="${pt+ph}"/><text class="chartTxt" x="${x.toFixed(1)}" y="${H-6}" text-anchor="${h===0?"start":h===24?"end":"middle"}">${h}:00</text>`; }
+  let paths="";
+  results.forEach((r,ri)=>{ if(r.error) return; const col=CMP_COLORS[ri%CMP_COLORS.length]; let run=[];
+    const flush=()=>{ if(run.length>=2) paths+=`<path d="M${run.map(q=>q[0].toFixed(1)+" "+q[1].toFixed(1)).join(" L")}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+      else if(run.length===1) paths+=`<circle cx="${run[0][0].toFixed(1)}" cy="${run[0][1].toFixed(1)}" r="3" fill="${col}"/>`; run=[]; };
+    r.slots.forEach((v,i)=>{ if(v==null){ flush(); return; } run.push([X(i),Y(v)]); });
+    flush(); });
+  return `<svg viewBox="0 0 ${W} ${H}" role="img">${g}${paths}</svg>`;
+}
+function cmpFmtHM(t){ const d=new Date(t); return isNaN(d)?"":String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"); }
+function renderCmpPanel(results){
+  const panel=$("#favCompare"); if(!panel) return;
+  panel.hidden=false;
+  const legend=results.map((r,i)=>{
+    const col=CMP_COLORS[i%CMP_COLORS.length];
+    let note="";
+    if(r.error) note=T("cmpLoadFail");
+    else if(r.notToday) note=T("cmpNotToday");
+    else { const bits=[];
+      if(r.current!=null) bits.push(`${T("cmpNow")} ${r.current.toLocaleString()}`);
+      if(r.peak!=null) bits.push(`${T("statPeak")} ${r.peak.toLocaleString()}`);
+      if(r.avg!=null) bits.push(`${T("avgShort")} ${r.avg.toLocaleString()}`);
+      note=bits.join(" ・ "); }
+    return `<span><span class="cmpswatch" style="background:${col}"></span>${esc(r.name)} <span class="badge" style="background:${(SVC[r.service]&&SVC[r.service].color)||"#666"};color:${(SVC[r.service]&&SVC[r.service].fg)||"#fff"}">${esc(svcName(r.service))}</span>${note?` <span class="cmpnote">${esc(note)}</span>`:""}</span>`;
+  }).join("");
+  let table="", cards="";
+  if(results.length===2){
+    const num=v=>v!=null?v.toLocaleString():"—";
+    cards=`<div class="cmpcards">${results.map((r,i)=>{
+      const off=r.error||r.notToday;
+      const stats=[
+        [off?"—":num(r.current), T("cmpNow")],
+        [off?"—":num(r.peak), T("cmpPeakShort")],
+        [off?"—":num(r.avg), T("avgShort")],
+        [off||r.durationMs==null?"—":durText(r.durationMs), T("cmpDuration")],
+      ];
+      return `<section class="cmpcard"><div class="cmpcardname"><span class="cmpdot" style="background:${CMP_COLORS[i%CMP_COLORS.length]}"></span><span class="cmpcardtitle">${esc(r.name)}</span><span class="badge" style="background:${(SVC[r.service]&&SVC[r.service].color)||"#666"};color:${(SVC[r.service]&&SVC[r.service].fg)||"#fff"}">${esc(svcName(r.service))}</span></div><div class="cmpstats">${stats.map(([v,label])=>`<div class="cmpstat"><b>${esc(v)}</b><span>${esc(label)}</span></div>`).join("")}</div></section>`;
+    }).join("")}</div>`;
+    const cell=(r,fn)=> r.error? esc(T("cmpLoadFail")) : fn(r);
+    const rows=[
+      [T("cmpPeakToday"), r=> r.notToday? esc(T("cmpNotToday")) : (r.peak!=null? r.peak.toLocaleString()+(r.peakAt?` (${cmpFmtHM(r.peakAt)})`:"") : "—")],
+      [T("cmpAvgToday"), r=> r.notToday? esc(T("cmpNotToday")) : (r.avg!=null? r.avg.toLocaleString() : "—")],
+      [T("cmpStarted"), r=> r.notToday? esc(T("cmpNotToday")) : (r.startedAt? esc(fmtDT(r.startedAt)) : "—")],
+      [T("statAvg7"), r=> r.avg7!=null? r.avg7.toLocaleString() : "—"],
+    ];
+    table=`<div class="cmpwrap"><table class="cmptable"><thead><tr><th></th>${results.map((r,i)=>`<th><span class="cmpswatch" style="background:${CMP_COLORS[i%CMP_COLORS.length]}"></span>${esc(r.name)}</th>`).join("")}</tr></thead><tbody>${rows.map(([label,fn])=>`<tr><th>${esc(label)}</th>${results.map(r=>`<td>${cell(r,fn)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+  }
+  panel.innerHTML=`<div class="cmphead"><h3>${T("cmpTitle")}</h3><button type="button" class="btn sm" id="cmpClose">${T("close")}</button></div>${cards}<div class="cmplegend">${legend}</div>${cmpChartSvg(results,(panel.clientWidth||0)-26)}${table}`;
+  const cl=$("#cmpClose"); if(cl) cl.onclick=()=>{ cmpLast=null; panel.hidden=true; panel.innerHTML=""; };
+}
+/* Detail data for the selected people in three batched view reads,
+   only on Compare - the same views the streamer page reads. */
+const cmpParsePoints=csv=> !csv? [] : String(csv).split(",").map(t=>t===""?null:+t);
+async function fetchCmpData(people){
+  const ids=people.map(p=>p.id).join(",");
+  try{
+    const [srows,sess,sl]=await Promise.all([
+      SB.rest("v_streamers?select=*&id=in.("+ids+")"),
+      SB.rest("v_sessions_detail?select=id,streamer_id,title,started_at,ended_at,peak_viewers,samples,samples_step&streamer_id=in.("+ids+")&order=started_at.desc&limit=1600"),
+      SB.rest("v_series_live?select=streamer_id,step,points_csv,lt&streamer_id=in.("+ids+")"),
+    ]);
+    return people.map(p=>{
+      const s=(srows||[]).find(x=>String(x.id)===String(p.id));
+      if(!s) return {name:p.name, service:p.service, error:true};
+      const mine=(sess||[]).filter(r=>String(r.streamer_id)===String(p.id));
+      const hist=mine.map(r=>({id:r.id, title:r.title||"", started_at:r.started_at, ended_at:r.ended_at||null, peak_viewers:r.peak_viewers||0}));
+      const samples={live:null,past:{}}; let pc=0;
+      for(const r of mine){ if(pc>=40) break; if(!r.samples) continue; samples.past[r.id]={step:r.samples_step||10, points:cmpParsePoints(r.samples)}; pc++; }
+      const live=(sl||[]).find(x=>String(x.streamer_id)===String(p.id));
+      if(live && live.points_csv) samples.live={step:live.step||10, points:cmpParsePoints(live.points_csv)};
+      return cmpSummarize(p, s, hist, samples);
+    });
+  }catch{ return people.map(p=>({name:p.name, service:p.service, error:true})); }
+}
+paintCmpBar();
+
 /* name / ID / channel-URL search (read-only endpoint; results can jump to
    the detail page or register a favorite on the spot) */
 let searchRows=[], searchTimer=null, searchSeq=0;
@@ -230,7 +416,7 @@ let favSvc="";
 async function renderFavs(){
   const box=$("#favList"); if(!box) return;
   let favs=loadFavs();
-  if(!favs.length){ paintFavTagChips(favs); box.innerHTML=`<p style="color:var(--muted);font-size:13px">${T("favEmpty")}</p>`; return; }
+  if(!favs.length){ cmpSel=[]; cmpLast=null; paintFavTagChips(favs); paintCmpBar(); const cp=$("#favCompare"); if(cp){ cp.hidden=true; cp.innerHTML=""; } box.innerHTML=`<p style="color:var(--muted);font-size:13px">${T("favEmpty")}</p>`; return; }
   const resolved=new Map(), byHandle=new Map();
   let fetchOk=false;
   // Only an HTTP-ok response that really carries a streamers array counts
@@ -266,6 +452,9 @@ async function renderFavs(){
   // with no data; registration order is kept inside each group and
   // the stored order itself is not changed.
   paintFavTagChips(favs);
+  favResolvedByKey=new Map();
+  for(const f of favs){ const s=resolved.get(f.service+":"+String(f.externalId).toLowerCase()); if(s) favResolvedByKey.set(favKeyOf(f),{id:s.id,name:s.name,service:f.service,key:favKeyOf(f)}); }
+  if(fetchOk) cmpSel=cmpSel.filter(k=>favResolvedByKey.has(k));
   const shown=favs.filter(f=>(!favSvc||f.service===favSvc)&&(!favTag||cleanTags(f.tags).includes(favTag))).map((f,i)=>({f,i,s:resolved.get(f.service+":"+String(f.externalId).toLowerCase())}));
   shown.sort((a,b)=>{ const ga=!a.s?2:(a.s.isLive?0:1), gb=!b.s?2:(b.s.isLive?0:1); if(ga!==gb) return ga-gb; if(ga===0){ const d=(b.s.viewerCount||0)-(a.s.viewerCount||0); if(d) return d; } return a.i-b.i; });
   box.innerHTML=shown.map(({f,s})=>{
@@ -274,12 +463,18 @@ async function renderFavs(){
     if(!s) return `<div class="favrow favoff"><span class="sname"><span class="snm">${esc(f.name||f.externalId)}</span></span>${badge}${favMetaHtml(f)}<span class="favstat">${T("favNoData")}</span>${rm}${favEditorHtml(f)}</div>`;
     const thumb=s.isLive? (s.thumbnailUrl||s.avatarUrl) : (s.avatarUrl||s.thumbnailUrl);
     const stat=s.isLive? `<span class="st st-on">ONLINE</span> <b>${s.viewerCount!=null?s.viewerCount.toLocaleString():""}</b>` : `<span class="st st-off">OFFLINE</span>`;
-    return `<div class="favrow">${thumb?`<img class="rthumb" loading="lazy" src="${esc(thumb)}" alt="">`:'<span class="nothumb" style="width:56px;height:42px;font-size:8px;border-radius:6px">NO IMAGE</span>'}<a class="sname" href="${esc(s.profileUrl)}" target="_blank" rel="noopener"><span class="snm">${esc(s.name)}</span></a>${badge}${favMetaHtml(f)}<span class="favstat">${stat}</span><a class="btn sm" href="streamer.html?id=${s.id}">${T("detail")}</a>${rm}${favEditorHtml(f)}</div>`;
+    return `<div class="favrow"><input type="checkbox" class="cmpcheck" data-cmp="${esc(favKeyOf(f))}"${cmpSel.includes(favKeyOf(f))?" checked":""} title="${esc(T("cmpSelect"))}" aria-label="${esc(T("cmpSelect"))}">${thumb?`<img class="rthumb" loading="lazy" src="${esc(thumb)}" alt="">`:'<span class="nothumb" style="width:56px;height:42px;font-size:8px;border-radius:6px">NO IMAGE</span>'}<a class="sname" href="${esc(s.profileUrl)}" target="_blank" rel="noopener"><span class="snm">${esc(s.name)}</span></a>${badge}${favMetaHtml(f)}<span class="favstat">${stat}</span><a class="btn sm" href="streamer.html?id=${s.id}">${T("detail")}</a>${rm}${favEditorHtml(f)}</div>`;
   }).join("");
   if(!box.innerHTML) box.innerHTML=`<p style="color:var(--muted);font-size:13px">${T("favEmpty")}</p>`;
-  box.querySelectorAll("[data-unfav]").forEach(b=>b.onclick=()=>{ const svc=b.dataset.unfav, ext=b.dataset.unfavExt; saveFavs(loadFavs().filter(f=>!(f.service===svc&&f.externalId===ext))); renderFavs(); });
+  box.querySelectorAll("[data-unfav]").forEach(b=>b.onclick=()=>{ const svc=b.dataset.unfav, ext=b.dataset.unfavExt; saveFavs(loadFavs().filter(f=>!(f.service===svc&&f.externalId===ext))); { const rk=svc+":"+ext; cmpSel=cmpSel.filter(k=>k!==rk); if(cmpLast){ cmpLast=cmpLast.filter(r=>r.key!==rk); if(cmpLast.length<2){ cmpLast=null; const cp=$("#favCompare"); if(cp){ cp.hidden=true; cp.innerHTML=""; } } } } renderFavs(); });
   box.querySelectorAll("[data-favtag]").forEach(b=>b.onclick=()=>{ favTag=favTag===b.dataset.favtag?"":b.dataset.favtag; renderFavs(); });
   box.querySelectorAll("[data-favedit]").forEach(b=>b.onclick=()=>{ const f=loadFavs().find(x=>favKeyOf(x)===b.dataset.favedit); favEditKey=b.dataset.favedit; favDraft=f?cleanTags(f.tags):[]; renderFavs(); });
+  box.querySelectorAll("[data-cmp]").forEach(cb=>cb.onchange=()=>{ const k=cb.dataset.cmp;
+    if(cb.checked){ if(cmpSel.length>=8){ cb.checked=false; paintCmpBar(T("cmpMax")); return; } if(!cmpSel.includes(k)) cmpSel.push(k); }
+    else cmpSel=cmpSel.filter(x=>x!==k);
+    paintCmpBar(); });
+  paintCmpBar();
+  if(cmpLast) renderCmpPanel(cmpLast);
   paintFavEditor();
 }
 let favMoveOpen=false;
