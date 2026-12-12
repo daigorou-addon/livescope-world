@@ -185,12 +185,26 @@ function paintFavTagChips(favs){
    browsing costs nothing extra. Colors carry no rank meaning. */
 const CMP_COLORS=["#f85149","#58a6ff","#3fb950","#e8930c","#bc8cff","#1fb4e6","#f778ba","#d4a017"];
 let cmpSel=[], cmpLast=null, favResolvedByKey=new Map();
+function cmpFixedSpace(){
+  const f=$("#favCmpFixed");
+  document.body.style.paddingBottom=f?(f.offsetHeight+32)+"px":"";
+}
+window.addEventListener("resize",cmpFixedSpace);
 function paintCmpBar(msg){
   const bar=$("#favCmpBar"); if(!bar) return;
   const n=cmpSel.length;
-  bar.innerHTML=loadFavs().length?`<span class="cmpnote">${T("cmpHint")}</span><button type="button" class="btn sm" id="cmpBtn"${n<2?" disabled":""}>${T("cmpBtn")}${n?` (${n})`:""}</button>${n?`<button type="button" class="btn sm" id="cmpClear">${T("cmpClear")}</button>`:""}<span class="cmpnote" id="cmpMsg">${esc(msg||"")}</span>`:"";
+  /* The top bar is guidance only; the actions live in the fixed bottom
+     bar so selecting far down the list never means scrolling back up. */
+  bar.innerHTML=loadFavs().length?`<span class="cmpnote">${T("cmpHint")}</span>`:"";
+  let fixed=$("#favCmpFixed");
+  const view=$("#view-favs");
+  const show=n>0 && view && !view.hidden && view.style.display!=="none";
+  if(!show){ if(fixed) fixed.remove(); cmpFixedSpace(); return; }
+  if(!fixed){ fixed=document.createElement("div"); fixed.id="favCmpFixed"; fixed.className="cmpfixed"; document.body.appendChild(fixed); }
+  fixed.innerHTML=`<span class="cmpfixedcount">${esc(T("cmpSelected").replace("{n}",()=>String(n)))}</span><button type="button" class="btn" id="cmpBtn"${n<2?" disabled":""}>${T("cmpBtn")}</button><button type="button" class="btn" id="cmpClear">${T("cmpClear")}</button>${msg?`<span class="cmpnote cmpfixedmsg">${esc(msg)}</span>`:""}`;
   const b=$("#cmpBtn"); if(b) b.onclick=runCompare;
-  const c=$("#cmpClear"); if(c) c.onclick=()=>{ cmpSel=[]; cmpLast=null; const p=$("#favCompare"); if(p){ p.hidden=true; p.innerHTML=""; } renderFavs(); };
+  const c=$("#cmpClear"); if(c) c.onclick=()=>{ cmpSel=[]; cmpLast=null; const p=$("#favCompare"); if(p){ p.hidden=true; p.innerHTML=""; } paintCmpBar(); renderFavs(); };
+  cmpFixedSpace();
 }
 async function runCompare(){
   const people=cmpSel.map(k=>favResolvedByKey.get(k)).filter(Boolean);
@@ -199,7 +213,7 @@ async function runCompare(){
   panel.hidden=false; panel.innerHTML=`<p class="cmpnote">${T("cmpLoading")}</p>`;
   cmpLast=(await fetchCmpData(people)).map((r,i)=>Object.assign(r,{key:people[i].key}));
   renderCmpPanel(cmpLast);
-  panel.scrollIntoView({behavior:"smooth",block:"nearest"});
+  { const hd=document.querySelector("header"); panel.style.scrollMarginTop=((hd?hd.offsetHeight:0)+12)+"px"; } panel.scrollIntoView({behavior:"smooth",block:"start"});
 }
 /* One person's today slots + stats from detail data, mirroring the
    detail page: chartFor/stitch/effStart/dayChart and the 7-day
@@ -477,7 +491,7 @@ async function renderFavs(){
     return `<div class="favrow"><input type="checkbox" class="cmpcheck" data-cmp="${esc(favKeyOf(f))}"${cmpSel.includes(favKeyOf(f))?" checked":""} title="${esc(T("cmpSelect"))}" aria-label="${esc(T("cmpSelect"))}">${thumb?`<img class="rthumb" loading="lazy" src="${esc(thumb)}" alt="">`:'<span class="nothumb" style="width:56px;height:42px;font-size:8px;border-radius:6px">NO IMAGE</span>'}<a class="sname" href="${esc(s.profileUrl)}" target="_blank" rel="noopener"><span class="snm">${esc(s.name)}</span></a>${badge}${favMetaHtml(f)}<span class="favstat">${stat}</span><a class="btn sm" href="streamer.html?id=${s.id}">${T("detail")}</a>${rm}${favEditorHtml(f)}</div>`;
   }).join("");
   if(!box.innerHTML) box.innerHTML=`<p style="color:var(--muted);font-size:13px">${T("favEmpty")}</p>`;
-  box.querySelectorAll("[data-unfav]").forEach(b=>b.onclick=()=>{ const svc=b.dataset.unfav, ext=b.dataset.unfavExt; saveFavs(loadFavs().filter(f=>!(f.service===svc&&f.externalId===ext))); { const rk=svc+":"+ext; cmpSel=cmpSel.filter(k=>k!==rk); if(cmpLast){ cmpLast=cmpLast.filter(r=>r.key!==rk); if(cmpLast.length<2){ cmpLast=null; const cp=$("#favCompare"); if(cp){ cp.hidden=true; cp.innerHTML=""; } } } } renderFavs(); });
+  box.querySelectorAll("[data-unfav]").forEach(b=>b.onclick=()=>{ const svc=b.dataset.unfav, ext=b.dataset.unfavExt; saveFavs(loadFavs().filter(f=>!(f.service===svc&&f.externalId===ext))); { const rk=svc+":"+ext; cmpSel=cmpSel.filter(k=>k!==rk); if(cmpLast){ cmpLast=cmpLast.filter(r=>r.key!==rk); if(cmpLast.length<2){ cmpLast=null; const cp=$("#favCompare"); if(cp){ cp.hidden=true; cp.innerHTML=""; } } } } paintCmpBar(); renderFavs(); });
   box.querySelectorAll("[data-favtag]").forEach(b=>b.onclick=()=>{ favTag=favTag===b.dataset.favtag?"":b.dataset.favtag; renderFavs(); });
   box.querySelectorAll("[data-favedit]").forEach(b=>b.onclick=()=>{ const f=loadFavs().find(x=>favKeyOf(x)===b.dataset.favedit); favEditKey=b.dataset.favedit; favDraft=f?cleanTags(f.tags):[]; renderFavs(); });
   box.querySelectorAll("[data-cmp]").forEach(cb=>cb.onchange=()=>{ const k=cb.dataset.cmp;
@@ -498,7 +512,7 @@ const favMoveToggle=(open)=>{
 };
 document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{document.querySelectorAll("#tabs button").forEach(x=>x.classList.remove("on")); b.classList.add("on");
  document.querySelectorAll("main section").forEach(x=>{ x.hidden=true; x.style.display="none"; });
- const el=document.getElementById("view-"+b.dataset.view); if(el){ el.hidden=false; el.style.display=""; }
+ const el=document.getElementById("view-"+b.dataset.view); if(el){ el.hidden=false; el.style.display=""; } paintCmpBar();
  if(b.dataset.view==="home")loadRanking(); if(b.dataset.view==="history")loadHistory(); if(b.dataset.view==="favs")renderFavs();
  try{ history.replaceState(null,"", b.dataset.view==="home" ? location.pathname : location.pathname+"?view="+b.dataset.view); }catch(_e){} });
 document.querySelectorAll("[data-service]").forEach(b=>b.onclick=()=>{document.querySelectorAll("[data-service]").forEach(x=>x.classList.remove("on")); b.classList.add("on"); state.service=b.dataset.service; render();});
