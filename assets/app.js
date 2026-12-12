@@ -116,6 +116,66 @@ function histHtml(hist){ if(!hist.length) return `<p style="font-size:13px">${T(
 const FAVKEY="ls_favs";
 const loadFavs=()=>{ try{ return JSON.parse(localStorage.getItem(FAVKEY)||"[]"); }catch{ return []; } };
 const saveFavs=f=>{ try{ localStorage.setItem(FAVKEY, JSON.stringify(f)); }catch{} };
+/* Favorite tags / memo (2026-12-11): stored on the fav object itself
+   (tags: up to 3, memo: one line), browser-only like the favorites.
+   Length limits are by display width: East Asian wide/fullwidth = 2,
+   everything else = 1. Tag limit 8 (4 fullwidth / 8 halfwidth chars),
+   memo limit 40 (20 / 40). */
+const FAV_TAG_COLORS=["#f85149","#e8930c","#d4a017","#3fb950","#1fb4e6","#58a6ff","#bc8cff","#f778ba"];
+const favTagColor=t=>{ let h=0; for(const c of String(t)) h=(h*31+c.codePointAt(0))>>>0; return FAV_TAG_COLORS[h%FAV_TAG_COLORS.length]; };
+const charW=c=>/[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6\u{1F300}-\u{1FAFF}\u{20000}-\u{3FFFD}]/u.test(c)?2:1;
+const strW=s=>{ let w=0; for(const c of String(s)) w+=charW(c); return w; };
+const truncW=(s,max)=>{ let w=0,out=""; for(const c of String(s)){ const cw=charW(c); if(w+cw>max) break; w+=cw; out+=c; } return out; };
+const cleanTags=a=>{ const out=[]; if(Array.isArray(a)) for(const t of a){ if(typeof t!=="string") continue; const v=truncW(t.trim(),8); if(v&&!out.includes(v)) out.push(v); if(out.length>=3) break; } return out; };
+const cleanMemo=m=> typeof m==="string" ? truncW(m.replace(/[\r\n]+/g," ").trim(),40) : "";
+const favKeyOf=f=>f.service+":"+String(f.externalId);
+let favTag="", favEditKey=null, favDraft=[];
+function favMetaHtml(f){
+  const tags=cleanTags(f.tags), memo=cleanMemo(f.memo);
+  const chips=tags.map(t=>`<button type="button" class="tagchip${favTag===t?" on":""}" data-favtag="${esc(t)}" style="color:${favTagColor(t)};border-color:${favTagColor(t)}">${esc(t)}</button>`).join("");
+  const memoBtn=memo?`<button type="button" class="favmemo" data-favedit="${esc(favKeyOf(f))}">${esc(memo)}</button>`
+    :tags.length?`<button type="button" class="favmemo faint" data-favedit="${esc(favKeyOf(f))}">${T("favMemoAdd")}</button>`
+    :`<button type="button" class="favmemo faint" data-favedit="${esc(favKeyOf(f))}">${T("favAddMemoTag")}</button>`;
+  return `<span class="favmeta">${chips}${memoBtn}</span>`;
+}
+function favEditorHtml(f){
+  if(favEditKey!==favKeyOf(f)) return "";
+  const cands=[1,2,3,4,5,6,7,8].map(i=>T("favTagCand"+i));
+  return `<div class="faveditor" data-editor="${esc(favKeyOf(f))}">
+<div class="faveditrow" data-curtags></div>
+<div class="faveditrow">${cands.map(c=>`<button type="button" class="chip sm" data-cand="${esc(c)}">${esc(c)}</button>`).join("")}</div>
+<div class="faveditrow"><input type="text" class="favtaginput" placeholder="${esc(T("favTagPh"))}" autocomplete="off"><button type="button" class="btn sm" data-addtag>${T("favTagAdd")}</button><span class="favremain" data-tagremain></span></div>
+<div class="faveditrow"><input type="text" class="favmemoinput" placeholder="${esc(T("favMemoPh"))}" value="${esc(cleanMemo(f.memo))}" autocomplete="off"><span class="favremain" data-memoremain></span></div>
+<div class="faveditrow"><button type="button" class="btn sm" data-favsave>${T("favSave")}</button><button type="button" class="btn sm" data-favclose>${T("close")}</button><span class="favremain" data-editmsg></span></div>
+</div>`;
+}
+function paintFavEditor(){
+  const ed=document.querySelector("[data-editor]"); if(!ed) return;
+  const cur=ed.querySelector("[data-curtags]");
+  cur.innerHTML=favDraft.map(t=>`<span class="tagchip" style="color:${favTagColor(t)};border-color:${favTagColor(t)}">${esc(t)}<button type="button" class="tagx" data-deltag="${esc(t)}" aria-label="x">×</button></span>`).join("");
+  cur.querySelectorAll("[data-deltag]").forEach(b=>b.onclick=()=>{ favDraft=favDraft.filter(t=>t!==b.dataset.deltag); paintFavEditor(); });
+  ed.querySelectorAll("[data-cand]").forEach(b=>{ const on=favDraft.includes(b.dataset.cand); b.classList.toggle("on",on); b.onclick=()=>{ if(on) favDraft=favDraft.filter(t=>t!==b.dataset.cand); else if(favDraft.length>=3){ ed.querySelector("[data-editmsg]").textContent=T("favTagMax"); return; } else favDraft.push(b.dataset.cand); paintFavEditor(); }; });
+  const ti=ed.querySelector(".favtaginput"), mi=ed.querySelector(".favmemoinput");
+  const upd=()=>{ ed.querySelector("[data-tagremain]").textContent=T("favRemain").replace("{n}",8-strW(ti.value)); ed.querySelector("[data-memoremain]").textContent=T("favRemain").replace("{n}",40-strW(mi.value)); };
+  const limit=(inp,max)=>{ let comp=false; inp.addEventListener("compositionstart",()=>comp=true); inp.addEventListener("compositionend",()=>{ comp=false; inp.value=truncW(inp.value,max); upd(); }); inp.addEventListener("input",()=>{ if(!comp) inp.value=truncW(inp.value,max); upd(); }); };
+  if(!ti.dataset.bound){ ti.dataset.bound="1"; limit(ti,8); limit(mi,40);
+    const addTag=()=>{ const v=truncW(ti.value.trim(),8); if(!v) return; if(favDraft.length>=3){ ed.querySelector("[data-editmsg]").textContent=T("favTagMax"); return; } if(!favDraft.includes(v)) favDraft.push(v); ti.value=""; paintFavEditor(); ti.focus(); };
+    ed.querySelector("[data-addtag]").onclick=addTag;
+    ti.addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); addTag(); } });
+    ed.querySelector("[data-favclose]").onclick=()=>{ favEditKey=null; favDraft=[]; renderFavs(); };
+    ed.querySelector("[data-favsave]").onclick=()=>{ const favs=loadFavs(); const f=favs.find(x=>favKeyOf(x)===favEditKey); if(f){ f.tags=cleanTags(favDraft); f.memo=cleanMemo(mi.value); if(!f.tags.length) delete f.tags; if(!f.memo) delete f.memo; saveFavs(favs); } favEditKey=null; favDraft=[]; renderFavs(); };
+  }
+  upd();
+}
+function paintFavTagChips(favs){
+  const box=$("#favTagChips"); if(!box) return;
+  const used=[...new Set(favs.flatMap(f=>cleanTags(f.tags)))];
+  if(favTag&&!used.includes(favTag)) favTag="";
+  box.innerHTML=favs.length?`<button type="button" class="chip${favTag?"":" on"}" data-favtagall>${T("favTagAll")}</button>`+used.map(t=>`<button type="button" class="tagchip${favTag===t?" on":""}" data-favtag="${esc(t)}" style="color:${favTagColor(t)};border-color:${favTagColor(t)}">${esc(t)}</button>`).join(""):"";
+  box.querySelectorAll("[data-favtagall]").forEach(b=>b.onclick=()=>{ favTag=""; renderFavs(); });
+  box.querySelectorAll("[data-favtag]").forEach(b=>b.onclick=()=>{ favTag=favTag===b.dataset.favtag?"":b.dataset.favtag; renderFavs(); });
+}
+
 /* name / ID / channel-URL search (read-only endpoint; results can jump to
    the detail page or register a favorite on the spot) */
 let searchRows=[], searchTimer=null, searchSeq=0;
@@ -170,7 +230,7 @@ let favSvc="";
 async function renderFavs(){
   const box=$("#favList"); if(!box) return;
   let favs=loadFavs();
-  if(!favs.length){ box.innerHTML=`<p style="color:var(--muted);font-size:13px">${T("favEmpty")}</p>`; return; }
+  if(!favs.length){ paintFavTagChips(favs); box.innerHTML=`<p style="color:var(--muted);font-size:13px">${T("favEmpty")}</p>`; return; }
   const resolved=new Map(), byHandle=new Map();
   let fetchOk=false;
   // Only an HTTP-ok response that really carries a streamers array counts
@@ -205,18 +265,22 @@ async function renderFavs(){
   // 2026-12-02): live first by viewers, then offline, then entries
   // with no data; registration order is kept inside each group and
   // the stored order itself is not changed.
-  const shown=favs.filter(f=>!favSvc||f.service===favSvc).map((f,i)=>({f,i,s:resolved.get(f.service+":"+String(f.externalId).toLowerCase())}));
+  paintFavTagChips(favs);
+  const shown=favs.filter(f=>(!favSvc||f.service===favSvc)&&(!favTag||cleanTags(f.tags).includes(favTag))).map((f,i)=>({f,i,s:resolved.get(f.service+":"+String(f.externalId).toLowerCase())}));
   shown.sort((a,b)=>{ const ga=!a.s?2:(a.s.isLive?0:1), gb=!b.s?2:(b.s.isLive?0:1); if(ga!==gb) return ga-gb; if(ga===0){ const d=(b.s.viewerCount||0)-(a.s.viewerCount||0); if(d) return d; } return a.i-b.i; });
   box.innerHTML=shown.map(({f,s})=>{
     const badge=`<span class="badge" style="background:${(SVC[f.service]&&SVC[f.service].color)||"#666"};color:${(SVC[f.service]&&SVC[f.service].fg)||"#fff"}">${esc(svcName(f.service))}</span>`;
     const rm=`<button class="btn sm" type="button" data-unfav="${esc(f.service)}" data-unfav-ext="${esc(f.externalId)}">${T("favRemove")}</button>`;
-    if(!s) return `<div class="favrow favoff"><span class="sname"><span class="snm">${esc(f.name||f.externalId)}</span></span>${badge}<span class="favstat">${T("favNoData")}</span>${rm}</div>`;
+    if(!s) return `<div class="favrow favoff"><span class="sname"><span class="snm">${esc(f.name||f.externalId)}</span></span>${badge}${favMetaHtml(f)}<span class="favstat">${T("favNoData")}</span>${rm}${favEditorHtml(f)}</div>`;
     const thumb=s.isLive? (s.thumbnailUrl||s.avatarUrl) : (s.avatarUrl||s.thumbnailUrl);
     const stat=s.isLive? `<span class="st st-on">ONLINE</span> <b>${s.viewerCount!=null?s.viewerCount.toLocaleString():""}</b>` : `<span class="st st-off">OFFLINE</span>`;
-    return `<div class="favrow">${thumb?`<img class="rthumb" loading="lazy" src="${esc(thumb)}" alt="">`:'<span class="nothumb" style="width:56px;height:42px;font-size:8px;border-radius:6px">NO IMAGE</span>'}<a class="sname" href="${esc(s.profileUrl)}" target="_blank" rel="noopener"><span class="snm">${esc(s.name)}</span></a>${badge}<span class="favstat">${stat}</span><a class="btn sm" href="streamer.html?id=${s.id}">${T("detail")}</a>${rm}</div>`;
+    return `<div class="favrow">${thumb?`<img class="rthumb" loading="lazy" src="${esc(thumb)}" alt="">`:'<span class="nothumb" style="width:56px;height:42px;font-size:8px;border-radius:6px">NO IMAGE</span>'}<a class="sname" href="${esc(s.profileUrl)}" target="_blank" rel="noopener"><span class="snm">${esc(s.name)}</span></a>${badge}${favMetaHtml(f)}<span class="favstat">${stat}</span><a class="btn sm" href="streamer.html?id=${s.id}">${T("detail")}</a>${rm}${favEditorHtml(f)}</div>`;
   }).join("");
   if(!box.innerHTML) box.innerHTML=`<p style="color:var(--muted);font-size:13px">${T("favEmpty")}</p>`;
   box.querySelectorAll("[data-unfav]").forEach(b=>b.onclick=()=>{ const svc=b.dataset.unfav, ext=b.dataset.unfavExt; saveFavs(loadFavs().filter(f=>!(f.service===svc&&f.externalId===ext))); renderFavs(); });
+  box.querySelectorAll("[data-favtag]").forEach(b=>b.onclick=()=>{ favTag=favTag===b.dataset.favtag?"":b.dataset.favtag; renderFavs(); });
+  box.querySelectorAll("[data-favedit]").forEach(b=>b.onclick=()=>{ const f=loadFavs().find(x=>favKeyOf(x)===b.dataset.favedit); favEditKey=b.dataset.favedit; favDraft=f?cleanTags(f.tags):[]; renderFavs(); });
+  paintFavEditor();
 }
 let favMoveOpen=false;
 const favMoveToggle=(open)=>{
@@ -245,8 +309,11 @@ document.querySelectorAll("[data-favsvc]").forEach(b=>b.onclick=()=>{ document.q
 const ffEl=$("#favMoveFile"); if(ffEl) ffEl.onchange=()=>{ const f=ffEl.files&&ffEl.files[0]; if(!f) return;
   f.text().then(t=>{ const ta=$("#favMoveText"); if(ta) ta.value=t; }).catch(()=>{}); };
 const faB=$("#favApplyBtn"); if(faB) faB.onclick=()=>{ const ta=$("#favMoveText"), msg=$("#favMoveMsg"); let add=[]; try{ add=JSON.parse(ta.value||"[]"); }catch{} if(!Array.isArray(add)) add=[];
-  const favs=loadFavs(); const seen=new Set(favs.map(f=>f.service+":"+String(f.externalId)));
-  for(const e of add){ if(!e||!e.service||e.externalId==null) continue; const k=e.service+":"+String(e.externalId); if(seen.has(k)) continue; seen.add(k); favs.push({service:String(e.service), externalId:String(e.externalId), name:String(e.name||e.externalId)}); }
+  const favs=loadFavs(); const byKey=new Map(favs.map(f=>[f.service+":"+String(f.externalId),f]));
+  for(const e of add){ if(!e||!e.service||e.externalId==null) continue; const k=e.service+":"+String(e.externalId); const tags=cleanTags(e.tags), memo=cleanMemo(e.memo);
+    const ex=byKey.get(k);
+    if(ex){ if("tags" in e){ if(tags.length) ex.tags=tags; else delete ex.tags; } if("memo" in e){ if(memo) ex.memo=memo; else delete ex.memo; } continue; }
+    const nf={service:String(e.service), externalId:String(e.externalId), name:String(e.name||e.externalId)}; if(tags.length) nf.tags=tags; if(memo) nf.memo=memo; byKey.set(k,nf); favs.push(nf); }
   saveFavs(favs); renderFavs(); if(msg) msg.textContent=T("favApplied"); favMoveToggle(false); }; document.querySelectorAll("[data-ranksvc]").forEach(b=>b.onclick=()=>{ rankSvc=b.dataset.ranksvc; if(!rankSvc) rankCat=""; rankPage=0; paintRankChips(); loadRanking(); });
 const rlSel=$("#rankLang"); if(rlSel) rlSel.onchange=()=>{ rankLang=rlSel.value; rankPage=0; loadRanking(); };
 const rcB=$("#rankCat"); if(rcB) rcB.onchange=()=>{ rankCat=rcB.value; rankPage=0; loadRanking(); };
@@ -257,7 +324,7 @@ function applyI18n(){ document.documentElement.lang = window.I18N.lang;
   document.querySelectorAll("[data-i18n]").forEach(e=>{ e.textContent = T(e.dataset.i18n); });
   document.querySelectorAll("[data-i18n-ph]").forEach(e=>{ e.placeholder = T(e.dataset.i18nPh); });
   const sel=$("#langSel"); if(sel) sel.value = window.I18N.lang; document.querySelectorAll("[data-svc-label]").forEach(el=>{ el.textContent = svcName(el.dataset.svcLabel); }); }
-const langSel=$("#langSel"); if(langSel) langSel.onchange=e=>{ window.I18N.set(e.target.value); applyI18n(); render(); renderRankPage(); loadRanking(); loadHistory(); paintUpd(); };
+const langSel=$("#langSel"); if(langSel) langSel.onchange=e=>{ window.I18N.set(e.target.value); applyI18n(); render(); renderRankPage(); loadRanking(); loadHistory(); renderFavs(); paintUpd(); };
 applyI18n();
 if(new URLSearchParams(location.search).get("view")==="history"){ const hb=document.querySelector('[data-view="history"]'); if(hb) hb.click(); }
 if(new URLSearchParams(location.search).get("view")==="favs"){ const fb=document.querySelector('[data-view="favs"]'); if(fb) fb.click(); }

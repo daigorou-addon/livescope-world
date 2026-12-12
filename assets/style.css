@@ -177,3 +177,40 @@ html[data-theme="light"]{--accb:#0877aa}
 .chartGridV{stroke:var(--line);stroke-width:1;opacity:.45}
 .chartTxt{fill:var(--muted);font-size:10px}
 .chartBtn.on{background:var(--accent);border-color:transparent;color:#fff}
+
+/* favorite tags / memo (2026-12-11) */
+#favList .favrow .sname{flex:0 1 auto;max-width:260px;min-width:0}
+.favmeta{flex:1;min-width:0;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.tagchip{background:transparent;border:1px solid;border-radius:999px;padding:1px 8px;font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap;line-height:1.5}
+.tagchip.on{box-shadow:inset 0 0 0 1px currentColor}
+.tagx{background:none;border:none;color:inherit;cursor:pointer;padding:0 0 0 4px;font-size:12px;line-height:1}
+.favmemo{background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:2px 0;text-align:left;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.favmemo:hover{text-decoration:underline}
+.favmemo.faint{opacity:.55;font-size:12px}
+#favTagChips{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.faveditor{flex-basis:100%;order:9;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.faveditrow{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.faveditrow .chip.sm{padding:3px 10px;font-size:12px}
+.favtaginput{width:260px;max-width:100%}
+.favmemoinput{flex:1;min-width:200px}
+.favremain{color:var(--muted);font-size:12px}
+@media(max-width:900px){
+  #favList .favrow .sname{flex:1 1 0;max-width:none}
+  #favList .favrow .badge{flex:none}
+  #favList .favmeta{flex-basis:100%;order:5}
+  #favList .favstat,#favList .favrow>.btn{order:6}
+}
+
+/* header tidy (2026-12-11): smartphone only, PC layout unchanged.
+   The category/language selects live inside #rankChips; on PC their
+   wrapper is a full-width row under the chips (same spacing as the
+   old separate .controls row), on smartphone display:contents lets
+   them flow in the chips row. */
+.rankSelRow{display:flex;gap:8px;flex-basis:100%}
+.bridgeShort{display:none}
+@media(max-width:900px){
+  .tagline{display:none}
+  .bridgeFull{display:none}
+  .bridgeShort{display:inline}
+  .rankSelRow{display:contents}
+}

@@ -7,10 +7,10 @@
 <meta property="og:description" content="世界のライブ配信ランキングと、配信者ごとの詳細データ。Twitch・Kickの世界中の配信中情報をまとめて表示します。">
 <meta property="og:type" content="website"><meta property="og:url" content="https://daigorou-addon.github.io/livescope-world/"><meta property="og:image" content="https://daigorou-addon.github.io/livescope-world/ogp.png"><meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#0d1117">
 <link rel="icon" type="image/svg+xml" href="favicon.svg"><link rel="icon" type="image/x-icon" href="favicon.ico"><link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png"><link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
-<link rel="stylesheet" href="assets/style.css?v=20261206a">
+<link rel="stylesheet" href="assets/style.css?v=20261212a">
 <script src="assets/theme.js?v=20261124b"></script>
 <script src="assets/config.js?v=20261130s"></script><script src="assets/supabase.js?v=20261130s"></script>
-<script src="assets/i18n.js?v=20261201a"></script>
+<script src="assets/i18n.js?v=20261211a"></script>
 </head><body>
 <header><div class="wrap hrow">
 <a class="logo" href="./" id="logo">Live<span>Scope</span></a>
@@ -20,7 +20,7 @@
 
 <button data-view="history" data-i18n="history">配信履歴</button>
 <button data-view="favs" data-i18n="favs">お気に入り</button>
-</nav><a class="btn sm" href="https://livescope.pages.dev" style="margin-left:auto"><svg viewBox="0 0 3 2" width="18" height="12" role="img" aria-label="日本" style="vertical-align:-2px;margin-right:5px;border:1px solid rgba(127,127,127,.55);border-radius:2px"><rect width="3" height="2" fill="#fff"/><circle cx="1.5" cy="1" r=".6" fill="#bc002d"/></svg>日本版 LiveScope</a><button id="themeBtn" type="button" aria-label="テーマ切替" title="表示テーマを切り替え"></button>
+</nav><a class="btn sm" href="https://livescope.pages.dev" style="margin-left:auto"><svg viewBox="0 0 3 2" width="18" height="12" role="img" aria-label="日本" style="vertical-align:-2px;margin-right:5px;border:1px solid rgba(127,127,127,.55);border-radius:2px"><rect width="3" height="2" fill="#fff"/><circle cx="1.5" cy="1" r=".6" fill="#bc002d"/></svg><span class="bridgeFull">日本版 LiveScope</span><span class="bridgeShort">日本版</span></a><button id="themeBtn" type="button" aria-label="テーマ切替" title="表示テーマを切り替え"></button>
 <select id="langSel" aria-label="Language">
 <option value="ja">日本語</option><option value="en">English</option><option value="zh-CN">简体中文</option><option value="zh-TW">繁體中文</option><option value="ko">한국어</option><option value="es">Español</option><option value="ru">Русский</option><option value="pt">Português</option></select>
 </div></header>
@@ -31,8 +31,7 @@
 <div id="searchBox"><input id="searchInput" type="search" data-i18n-ph="searchPh" placeholder="名前・ID・チャンネルURLで検索" autocomplete="off"><div id="searchResults"></div></div>
 <section id="view-home">
 <h2 data-i18n="overallRank">視聴者数ランキング</h2>
-<div class="controls chips" id="rankChips"><button class="chip on" data-ranksvc="" data-i18n="svcAll">全サービス</button><button class="chip" data-ranksvc="twitch">Twitch</button><button class="chip" data-ranksvc="kick">Kick</button></div>
-<div class="controls" style="margin-top:-8px"><select id="rankLang"></select><select id="rankCat"><option value="" data-i18n="catAll">全カテゴリー</option></select></div>
+<div class="controls chips" id="rankChips"><button class="chip on" data-ranksvc="" data-i18n="svcAll">全サービス</button><button class="chip" data-ranksvc="twitch">Twitch</button><button class="chip" data-ranksvc="kick">Kick</button><div class="rankSelRow"><select id="rankLang"></select><select id="rankCat"><option value="" data-i18n="catAll">全カテゴリー</option></select></div></div>
 <p style="color:var(--muted);font-size:13px;margin:4px 0 8px;display:none" id="rankCapNote">視聴者数ランキングは300位まで表示しています</p>
 <div class="tblwrap"><table class="rtable"><thead><tr><th>#</th><th data-i18n="thStreamer">配信者</th><th data-i18n="thService">サービス</th><th data-i18n="thTitle">タイトル</th><th data-i18n="thViewers">視聴者数</th><th></th></tr></thead><tbody id="rankBody"></tbody></table></div>
 <div id="rankPager" style="display:flex;gap:8px;align-items:center;margin:10px 0"></div>
@@ -48,7 +47,7 @@
 <p style="color:var(--muted);font-size:12px">実際にAPIで確認できた配信だけを記録します。</p></section>
 <section id="view-favs" hidden><h2 data-i18n="favs">お気に入り</h2>
 <div class="controls chips" id="favChips"><button class="chip on" data-favsvc="" data-i18n="svcAll">全サービス</button><button class="chip" data-favsvc="twitch">Twitch</button><button class="chip" data-favsvc="kick">Kick</button></div>
-<div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px"><button class="btn sm" type="button" id="favExportBtn" data-i18n="favExport">書き出し</button><button class="btn sm" type="button" id="favImportBtn" data-i18n="favImport">読み込み</button></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px"><button class="btn sm" type="button" id="favExportBtn" data-i18n="favExport">書き出し</button><button class="btn sm" type="button" id="favImportBtn" data-i18n="favImport">読み込み</button><span id="favTagChips"></span></div>
 <div id="favMoveBox" hidden><p style="color:var(--muted);font-size:13px;margin:0 0 6px" data-i18n="favMoveNote">書き出しで保存したファイルを選ぶか、文字列を貼り付けて「取り込む」を押してください。今のお気に入りに追加されます。</p><p style="margin:0 0 6px"><input type="file" id="favMoveFile" accept=".json,application/json"></p><textarea id="favMoveText" rows="4" style="width:100%;box-sizing:border-box;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px"></textarea><p style="margin:6px 0"><button class="btn sm" type="button" id="favApplyBtn" data-i18n="favApply">取り込む</button> <button class="btn sm" type="button" id="favMoveCloseBtn" data-i18n="favClose">閉じる</button> <span id="favMoveMsg" style="color:var(--muted);font-size:13px"></span></p></div>
 <div id="favList"></div>
 <p style="color:var(--muted);font-size:12px" data-i18n="favRetentionNote">最後の配信から14日間配信がない配信者は、サイトのデータが自動で削除され、この一覧からも自動で削除されます。配信が再開されてサイトに載れば、詳細ページからまた登録できます。</p></section>
@@ -57,6 +56,6 @@
 LiveScope WORLD — 各サービスの公式APIから取得した情報のみを表示します。サムネイル等の画像の権利は各配信者・各サービスに帰属します。<br>
 <a href="sitemap.xml">sitemap</a> · <a href="terms.html">利用規約</a> · <a href="privacy.html">プライバシーポリシー</a> · データはサーバー側で定期取得しキャッシュしています。<br>
 Copyright (C) daigorou-tools. All rights reserved.</footer>
-<script src="assets/app.js?v=20261203b"></script>
+<script src="assets/app.js?v=20261211a"></script>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "6a339323ff21419cac1e2be581c12be9"}'></script><!-- End Cloudflare Web Analytics -->
 </body></html>
