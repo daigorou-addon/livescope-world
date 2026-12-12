@@ -219,6 +219,7 @@ html[data-theme="light"]{--accb:#0877aa}
 .cmpbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 10px}
 .cmpbar .btn:disabled{opacity:.45;cursor:default}
 .cmpnote{color:var(--muted);font-size:12.5px}
+.cmpexcl{margin:0 0 8px;overflow-wrap:anywhere}
 .cmpcheck{width:18px;height:18px;flex:none;cursor:pointer;accent-color:var(--accent);margin:0}
 #favCompare{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 12px}
 #favCompare svg{width:100%;height:auto;display:block}

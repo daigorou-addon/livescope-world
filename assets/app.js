@@ -299,6 +299,17 @@ function cmpFmtHM(t){ const d=new Date(t); return isNaN(d)?"":String(d.getHours(
 function renderCmpPanel(results){
   const panel=$("#favCompare"); if(!panel) return;
   panel.hidden=false;
+  /* People who have not streamed today are left out of the
+     comparison entirely (cards, chart, legend, table) and named
+     in a note. Load failures stay, shown as such. */
+  const excluded=results.filter(r=>!r.error&&r.notToday);
+  results=results.filter(r=>r.error||!r.notToday);
+  const exclNote=excluded.length?`<p class="cmpnote cmpexcl">${esc(T("cmpExcluded").replace("{names}",()=>excluded.map(r=>r.name).join(/^(ja|zh)/.test(I18N.lang)?"、":", ")))}</p>`:"";
+  if(results.length<2){
+    panel.innerHTML=`<div class="cmphead"><h3>${T("cmpTitle")}</h3><button type="button" class="btn sm" id="cmpClose">${T("close")}</button></div>${exclNote}<p class="cmpnote">${esc(T("cmpNeedTwo"))}</p>`;
+    const cl=$("#cmpClose"); if(cl) cl.onclick=()=>{ cmpLast=null; panel.hidden=true; panel.innerHTML=""; };
+    return;
+  }
   const legend=results.map((r,i)=>{
     const col=CMP_COLORS[i%CMP_COLORS.length];
     let note="";
@@ -333,7 +344,7 @@ function renderCmpPanel(results){
     ];
     table=`<div class="cmpwrap"><table class="cmptable"><thead><tr><th></th>${results.map((r,i)=>`<th><span class="cmpswatch" style="background:${CMP_COLORS[i%CMP_COLORS.length]}"></span>${esc(r.name)}</th>`).join("")}</tr></thead><tbody>${rows.map(([label,fn])=>`<tr><th>${esc(label)}</th>${results.map(r=>`<td>${cell(r,fn)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
   }
-  panel.innerHTML=`<div class="cmphead"><h3>${T("cmpTitle")}</h3><button type="button" class="btn sm" id="cmpClose">${T("close")}</button></div>${cards}<div class="cmplegend">${legend}</div>${cmpChartSvg(results,(panel.clientWidth||0)-26)}${table}`;
+  panel.innerHTML=`<div class="cmphead"><h3>${T("cmpTitle")}</h3><button type="button" class="btn sm" id="cmpClose">${T("close")}</button></div>${exclNote}${cards}<div class="cmplegend">${legend}</div>${cmpChartSvg(results,(panel.clientWidth||0)-26)}${table}`;
   const cl=$("#cmpClose"); if(cl) cl.onclick=()=>{ cmpLast=null; panel.hidden=true; panel.innerHTML=""; };
 }
 /* Detail data for the selected people in three batched view reads,
