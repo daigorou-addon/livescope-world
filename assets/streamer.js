@@ -91,8 +91,8 @@ async function main(){
     const srows=await SB.rest("v_streamers?select=*&id=eq."+encodeURIComponent(id));
     s=srows && srows[0];
     if(s){
-      const sess=await SB.rest("v_sessions_detail?select=id,title,started_at,ended_at,peak_viewers,thumbnail_url,samples,samples_step&streamer_id=eq."+encodeURIComponent(id)+"&order=started_at.desc&limit=200");
-      hist=(sess||[]).map(r=>({id:r.id, title:r.title||"", started_at:r.started_at, ended_at:r.ended_at||null, peak_viewers:r.peak_viewers||0, thumbnail_url:r.thumbnail_url||null}));
+      const sess=await SB.rest("v_sessions_detail?select=id,title,started_at,ended_at,peak_viewers,samples,samples_step&streamer_id=eq."+encodeURIComponent(id)+"&order=started_at.desc&limit=200");
+      hist=(sess||[]).map(r=>({id:r.id, title:r.title||"", started_at:r.started_at, ended_at:r.ended_at||null, peak_viewers:r.peak_viewers||0}));
       let pastCount=0;
       for(const r of sess||[]){ if(pastCount>=40) break; if(!r.samples) continue; samples.past[r.id]={step:r.samples_step||10, points:parsePoints(r.samples)}; pastCount++; }
       const sl=await SB.rest("v_series_live?select=step,points_csv,lt&streamer_id=eq."+encodeURIComponent(id));
