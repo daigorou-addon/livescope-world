@@ -47,7 +47,7 @@ const LANGNAMES={japanese:"ja",english:"en",spanish:"es",portuguese:"pt",korean:
 const LANGDISPLAY={en:"English",es:"Español",pt:"Português",ja:"日本語",ko:"한국어",fr:"Français",de:"Deutsch",ru:"Русский",it:"Italiano",tr:"Türkçe",ar:"العربية",zh:"中文"};
 function normLangFront(v){ if(!v) return ""; let s=String(v).trim().toLowerCase().replace(/_/g,"-"); if(LANGNAMES[s]) return LANGNAMES[s]; s=s.split("-")[0]; if(LANGNAMES[s]) return LANGNAMES[s]; return s; }
 let rankDataCache=null, rankDataAt=0;
-async function rankData(){ if(rankDataCache && Date.now()-rankDataAt<60000) return rankDataCache; try{ const rows=await SB.rest("v_ranking?select=id,service,%22externalId%22,name,%22profileUrl%22,%22avatarUrl%22,%22thumbnailUrl%22,title,%22viewerCount%22,category,language&order=%22viewerCount%22.desc.nullslast&limit=1000"); let prev=null; try{ prev=await SB.rest("v_ranking_prev?select=id,service,%22viewerCount%22,category,language&order=%22viewerCount%22.desc.nullslast&limit=1000"); }catch(e){ prev=null; } if(!Array.isArray(prev)) prev=null; rankDataCache={ranking:rows||[],prev,facets:{languages:[],categories:{}}}; rankDataAt=Date.now(); }catch(e){ if(!rankDataCache) rankDataCache={ranking:[],prev:null,facets:{languages:[]}}; } return rankDataCache; }
+async function rankData(){ if(rankDataCache && Date.now()-rankDataAt<60000) return rankDataCache; try{ const rows=await SB.rest("v_ranking?select=id,service,%22externalId%22,name,%22profileUrl%22,%22avatarUrl%22,%22thumbnailUrl%22,title,%22viewerCount%22,category,language&order=%22viewerCount%22.desc.nullslast&limit=600"); let prev=null; try{ prev=await SB.rest("v_ranking_prev?select=id,service,%22viewerCount%22,category,language&order=%22viewerCount%22.desc.nullslast&limit=600"); }catch(e){ prev=null; } if(!Array.isArray(prev)) prev=null; rankDataCache={ranking:rows||[],prev,facets:{languages:[],categories:{}}}; rankDataAt=Date.now(); }catch(e){ if(!rankDataCache) rankDataCache={ranking:[],prev:null,facets:{languages:[]}}; } return rankDataCache; }
 async function loadRanking(){ const j=await rankData(); paintRankChips();
  const all=j.ranking||[];
  // Stream-language select: options come from the live data (counts
@@ -111,7 +111,7 @@ function histHtml(hist){ if(!hist.length) return `<p style="font-size:13px">${T(
  return hist.map(h=>{ const dur=(h.started_at)? durText(((h.ended_at?new Date(h.ended_at):new Date())-new Date(h.started_at))) : "";
   return `<div style="font-size:13px">${fmtDT(h.started_at)} 〜 ${h.ended_at?fmtDT(h.ended_at):T("liveNow")}（${dur}）${h.peak_viewers?` ${T("statPeak")} ${h.peak_viewers.toLocaleString()}`:""} ${esc(h.title||"")}</div>`; }).join(""); }
 /* favorites: stored only in this browser (localStorage), keyed by
-   service + externalId so a favorite survives the 14-day auto-deletion
+   service + externalId so a favorite survives the 7-day auto-deletion
    and re-registration of a streamer. Nothing is written to the server. */
 const FAVKEY="ls_favs";
 const loadFavs=()=>{ try{ return JSON.parse(localStorage.getItem(FAVKEY)||"[]"); }catch{ return []; } };
@@ -185,26 +185,24 @@ function paintFavTagChips(favs){
    browsing costs nothing extra. Colors carry no rank meaning. */
 const CMP_COLORS=["#f85149","#58a6ff","#3fb950","#e8930c","#bc8cff","#1fb4e6","#f778ba","#d4a017"];
 let cmpSel=[], cmpLast=null, favResolvedByKey=new Map();
-function cmpFixedSpace(){
-  const f=$("#favCmpFixed");
-  document.body.style.paddingBottom=f?(f.offsetHeight+32)+"px":"";
+/* The guidance + actions bar sticks under the fixed header while the
+   list below it scrolls, so Compare stays reachable however far down
+   the list the checkboxes are. Header height varies with width and
+   language, so it is measured and handed to CSS as --hdrH. */
+function cmpStickyTop(){
+  const hd=document.querySelector("header");
+  document.documentElement.style.setProperty("--hdrH",(hd?hd.offsetHeight:0)+"px");
 }
-window.addEventListener("resize",cmpFixedSpace);
+window.addEventListener("resize",cmpStickyTop);
+window.addEventListener("load",cmpStickyTop);
 function paintCmpBar(msg){
   const bar=$("#favCmpBar"); if(!bar) return;
+  cmpStickyTop();
   const n=cmpSel.length;
-  /* The top bar is guidance only; the actions live in the fixed bottom
-     bar so selecting far down the list never means scrolling back up. */
-  bar.innerHTML=loadFavs().length?`<span class="cmpnote">${T("cmpHint")}</span>`:"";
-  let fixed=$("#favCmpFixed");
-  const view=$("#view-favs");
-  const show=n>0 && view && !view.hidden && view.style.display!=="none";
-  if(!show){ if(fixed) fixed.remove(); cmpFixedSpace(); return; }
-  if(!fixed){ fixed=document.createElement("div"); fixed.id="favCmpFixed"; fixed.className="cmpfixed"; document.body.appendChild(fixed); }
-  fixed.innerHTML=`<span class="cmpfixedcount">${esc(T("cmpSelected").replace("{n}",()=>String(n)))}</span><button type="button" class="btn" id="cmpBtn"${n<2?" disabled":""}>${T("cmpBtn")}</button><button type="button" class="btn" id="cmpClear">${T("cmpClear")}</button>${msg?`<span class="cmpnote cmpfixedmsg">${esc(msg)}</span>`:""}`;
+  if(!loadFavs().length){ bar.innerHTML=""; return; }
+  bar.innerHTML=`<span class="cmpnote">${T("cmpHint")}</span><span class="cmpcount">${esc(T("cmpSelected").replace("{n}",()=>String(n)))}</span><button type="button" class="btn" id="cmpBtn"${n<2?" disabled":""}>${T("cmpBtn")}</button><button type="button" class="btn" id="cmpClear"${n<1?" disabled":""}>${T("cmpClear")}</button>${msg?`<span class="cmpnote cmpbarmsg">${esc(msg)}</span>`:""}`;
   const b=$("#cmpBtn"); if(b) b.onclick=runCompare;
   const c=$("#cmpClear"); if(c) c.onclick=()=>{ cmpSel=[]; cmpLast=null; const p=$("#favCompare"); if(p){ p.hidden=true; p.innerHTML=""; } paintCmpBar(); renderFavs(); };
-  cmpFixedSpace();
 }
 async function runCompare(){
   const people=cmpSel.map(k=>favResolvedByKey.get(k)).filter(Boolean);
@@ -213,7 +211,7 @@ async function runCompare(){
   panel.hidden=false; panel.innerHTML=`<p class="cmpnote">${T("cmpLoading")}</p>`;
   cmpLast=(await fetchCmpData(people)).map((r,i)=>Object.assign(r,{key:people[i].key}));
   renderCmpPanel(cmpLast);
-  { const hd=document.querySelector("header"); panel.style.scrollMarginTop=((hd?hd.offsetHeight:0)+12)+"px"; } panel.scrollIntoView({behavior:"smooth",block:"start"});
+  { const hd=document.querySelector("header"), bar=$("#favCmpBar"); panel.style.scrollMarginTop=((hd?hd.offsetHeight:0)+(bar?bar.offsetHeight:0)+12)+"px"; } panel.scrollIntoView({behavior:"smooth",block:"start"});
 }
 /* One person's today slots + stats from detail data, mirroring the
    detail page: chartFor/stitch/effStart/dayChart and the 7-day
@@ -559,7 +557,11 @@ load(); loadRanking();
 // around the clock); any pointer, key, wheel or touch input
 // restores the normal rate.
 let lastTouch = Date.now();
-const pollBaseMs = ((window.SITE_CONFIG && window.SITE_CONFIG.pollSec) || 60) * 1000;
+/* Poll at most every 300s (2026-12-18 Supabase Disk IO): the ranking
+   only changes on the 10-minute sync cycle, so the old 120s poll
+   mostly re-read the same rows. config.js pollSec can still raise
+   the interval, just not lower it below 300. */
+const pollBaseMs = Math.max(300, (window.SITE_CONFIG && window.SITE_CONFIG.pollSec) || 300) * 1000;
 const pollDelay = () => (Date.now() - lastTouch > 3600000) ? 600000 : pollBaseMs;
 let pollTimer = 0;
 function schedulePoll(){ clearTimeout(pollTimer); pollTimer = setTimeout(()=>{ if(!document.hidden){ load(); loadRanking(); } schedulePoll(); }, pollDelay()); }
