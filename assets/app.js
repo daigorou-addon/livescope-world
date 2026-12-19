@@ -388,21 +388,56 @@ paintCmpBar();
 /* name / ID / channel-URL search (read-only endpoint; results can jump to
    the detail page or register a favorite on the spot) */
 let searchRows=[], searchTimer=null, searchSeq=0;
-let searchIndexCache=null, searchIndexOk=false;
-async function searchIndex(){ if(searchIndexCache) return searchIndexCache; try{ const rows=await SB.rest("v_streamers?select=*&order=id.asc&limit=5000"); searchIndexCache=rows||[]; searchIndexOk=true; }catch(e){ searchIndexCache=[]; } return searchIndexCache; }
+/* Targeted streamer lookups (2026-12-19): search and favorites used to
+   pull the whole streamer list (limit=5000) and filter in the browser,
+   but the Supabase API silently caps every response at 1000 rows, so
+   everyone past the first 1000 was unsearchable and favorites for them
+   were pruned as "gone". Both now ask the server for just the rows
+   they need, which also reads far less. */
+const STREAMER_COLS="id,service,%22externalId%22,name,%22profileUrl%22,%22avatarUrl%22,%22isLive%22,title,%22thumbnailUrl%22,%22viewerCount%22,handle";
+const pgIn=vals=>"in.("+vals.map(v=>'"'+encodeURIComponent(String(v).replace(/\\/g,"\\\\").replace(/"/g,'\\"'))+'"').join(",")+")";
+const likeEsc=s=>String(s).replace(/[\\%_*]/g,c=>"\\"+c);
+/* Resolve exactly the favorited streamers: per service, match the
+   stored key against externalId and against handle (pre-rekey
+   login / slug keys), in chunks so no response can hit the row cap.
+   ok=false when any request failed, so the caller never prunes on a
+   partial answer. */
+async function fetchFavStreamers(favs){
+  const bySvc=new Map();
+  for(const f of favs){ if(!bySvc.has(f.service)) bySvc.set(f.service,[]); bySvc.get(f.service).push(String(f.externalId)); }
+  const rows=[], seen=new Set();
+  try{
+    for(const [svc,keys] of bySvc){
+      for(let i=0;i<keys.length;i+=100){
+        const vals=[...new Set(keys.slice(i,i+100).flatMap(k=>[k,k.toLowerCase()]))];
+        for(const col of ["%22externalId%22","handle"]){
+          const d=await SB.rest("v_streamers?select="+STREAMER_COLS+"&service=eq."+encodeURIComponent(svc)+"&"+col+"="+pgIn(vals));
+          if(!Array.isArray(d)) return {rows,ok:false};
+          for(const s of d) if(!seen.has(s.id)){ seen.add(s.id); rows.push(s); }
+        }
+      }
+    }
+  }catch(e){ return {rows,ok:false}; }
+  return {rows,ok:true};
+}
 function parseChannelUrl(q){ const m=String(q).match(/(?:https?:\/\/)?(?:www\.)?(twitch\.tv|kick\.com)\/([A-Za-z0-9_.-]+)/i); if(!m) return null; return { service: m[1].startsWith("twitch")?"twitch":"kick", id: m[2].toLowerCase() }; }
 async function runSearch(){
   const inp=$("#searchInput"), box=$("#searchResults"); if(!inp||!box) return;
   const q=inp.value.trim();
   if(!q){ box.innerHTML=""; searchRows=[]; return; }
   const seq=++searchSeq;
-  const idx=await searchIndex();
-  if(seq!==searchSeq) return;
   const u=parseChannelUrl(q);
-  let rows;
-  if(u){ rows=idx.filter(s=>s.service===u.service && (String(s.externalId).toLowerCase()===u.id || String(s.handle||"").toLowerCase()===u.id)); }
-  else { const ql=q.toLowerCase(); rows=idx.filter(s=>String(s.name||"").toLowerCase().includes(ql)||String(s.externalId||"").toLowerCase().includes(ql)||String(s.handle||"").toLowerCase().includes(ql)); }
-  rows.sort((a,b)=> (b.isLive-a.isLive) || ((b.viewerCount||0)-(a.viewerCount||0)));
+  let rows=[];
+  try{
+    if(u){ rows=await SB.rest("v_streamers?select="+STREAMER_COLS+"&service=eq."+u.service+"&or=(%22externalId%22.eq."+encodeURIComponent(u.id)+",handle.ilike."+encodeURIComponent(likeEsc(u.id))+")&limit=20"); }
+    else { const pat=encodeURIComponent("*"+likeEsc(q.replace(/[,()"]/g," "))+"*");
+      rows=await SB.rest("v_streamers?select="+STREAMER_COLS+"&or=(name.ilike."+pat+",%22externalId%22.ilike."+pat+",handle.ilike."+pat+")&order=%22isLive%22.desc,%22viewerCount%22.desc.nullslast&limit=50"); }
+  }catch(e){ rows=[]; }
+  if(seq!==searchSeq) return;
+  if(!Array.isArray(rows)) rows=[];
+  const ql=(u?u.id:q).toLowerCase();
+  const exact=s=>String(s.externalId).toLowerCase()===ql||String(s.handle||"").toLowerCase()===ql||String(s.name||"").toLowerCase()===ql;
+  rows.sort((a,b)=> (exact(b)-exact(a)) || (b.isLive-a.isLive) || ((b.viewerCount||0)-(a.viewerCount||0)));
   searchRows=rows.slice(0,20);
   if(!searchRows.length){ box.innerHTML=`<p style="color:var(--muted);font-size:13px">${T("searchNone")}</p>`; return; }
   renderSearchRows();
@@ -442,18 +477,18 @@ async function renderFavs(){
   if(!favs.length){ cmpSel=[]; cmpLast=null; paintFavTagChips(favs); paintCmpBar(); const cp=$("#favCompare"); if(cp){ cp.hidden=true; cp.innerHTML=""; } box.innerHTML=`<p style="color:var(--muted);font-size:13px">${T("favEmpty")}</p>`; return; }
   const resolved=new Map(), byHandle=new Map();
   let fetchOk=false;
-  // Only an HTTP-ok response that really carries a streamers array counts
-  // as a successful lookup. An error body ({error:...} with a 4xx/5xx
-  // status, e.g. D1 not bound or over quota) used to parse fine, look like
-  // "the site knows none of them", and wipe the whole favorites list.
-  try{ const d=await searchIndex();
-    if(searchIndexOk && Array.isArray(d) && d.length<5000){
-      for(const s of d){ resolved.set(s.service+":"+String(s.externalId).toLowerCase(), s); if(s.handle) byHandle.set(s.service+":"+String(s.handle).toLowerCase(), s); } fetchOk=true; } }catch{}
-  // Entries whose streamer the site no longer has (removed after 14
+  // Only a lookup where every targeted request succeeded counts.
+  // fetchFavStreamers asks for exactly the favorited keys, so a
+  // missing entry really is gone from the site; any failed request
+  // (network, quota, error body) leaves fetchOk false and nothing
+  // is pruned. (The old whole-list pull was silently capped at
+  // 1000 rows by the API and pruned living favorites past it.)
+  { const r=await fetchFavStreamers(favs);
+    if(r.ok){ for(const s of r.rows){ resolved.set(s.service+":"+String(s.externalId).toLowerCase(), s); if(s.handle) byHandle.set(s.service+":"+String(s.handle).toLowerCase(), s); } fetchOk=true; } }
+  // Entries whose streamer the site no longer has (removed after 7
   // days without a stream) leave this list automatically too. Prune
-  // only on a successful lookup that covered every entry (the index
-  // query was not truncated at its 5000-row cap), so a network hiccup
-  // or an over-cap list can never prune living favorites.
+  // only on a successful lookup that covered every entry, so a
+  // network hiccup can never prune living favorites.
   // (Owner decision, 2026-11-27.) Rekey compat (2026-12-02): a
   // favorite stored under a pre-rekey login / slug key counts as
   // alive when the streamer's handle matches it.
