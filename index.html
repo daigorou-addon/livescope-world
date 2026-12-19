@@ -7,7 +7,7 @@
 <meta property="og:description" content="世界のライブ配信ランキングと、配信者ごとの詳細データ。Twitch・Kickの世界中の配信中情報をまとめて表示します。">
 <meta property="og:type" content="website"><meta property="og:url" content="https://daigorou-addon.github.io/livescope-world/"><meta property="og:image" content="https://daigorou-addon.github.io/livescope-world/ogp.png"><meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#0d1117">
 <link rel="icon" type="image/svg+xml" href="favicon.svg"><link rel="icon" type="image/x-icon" href="favicon.ico"><link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png"><link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
-<link rel="stylesheet" href="assets/style.css?v=20261212k">
+<link rel="stylesheet" href="assets/style.css?v=20261219b">
 <script src="assets/theme.js?v=20261124b"></script>
 <script src="assets/config.js?v=20261130s"></script><script src="assets/supabase.js?v=20261130s"></script>
 <script src="assets/i18n.js?v=20261218a"></script>
@@ -59,4 +59,28 @@ LiveScope WORLD — 各サービスの公式APIから取得した情報のみを
 Copyright (C) daigorou-tools. All rights reserved.</footer>
 <script src="assets/app.js?v=20261219a"></script>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "6a339323ff21419cac1e2be581c12be9"}'></script><!-- End Cloudflare Web Analytics -->
+<button id="backToTopBtn" type="button" title="上に戻る" aria-label="上に戻る">↑</button>
+<script>
+/* 上に戻るボタン: スクロールしたら右下に現れる。説明文は選択中の言語に合わせる */
+(function(){
+  var btn=document.getElementById("backToTopBtn");
+  if(!btn)return;
+  var labels={ja:"上に戻る",en:"Back to top","zh-CN":"返回顶部","zh-TW":"返回頂部",ko:"맨 위로",es:"Volver arriba",ru:"Наверх",pt:"Voltar ao topo"};
+  function applyLabel(){
+    var sel=document.querySelector("#langSel,#langSelect,#lang");
+    var l=(sel&&sel.value)||document.documentElement.lang||"ja";
+    var text=labels[l]||labels.ja;
+    btn.title=text;btn.setAttribute("aria-label",text);
+  }
+  applyLabel();
+  document.addEventListener("DOMContentLoaded",applyLabel);
+  window.addEventListener("load",applyLabel);
+  document.addEventListener("change",function(e){if(e.target&&e.target.tagName==="SELECT")setTimeout(applyLabel,0);});
+  new MutationObserver(applyLabel).observe(document.documentElement,{attributes:true,attributeFilter:["lang"]});
+  function onScroll(){btn.classList.toggle("show",window.scrollY>400);}
+  window.addEventListener("scroll",onScroll,{passive:true});
+  onScroll();
+  btn.addEventListener("click",function(){window.scrollTo({top:0,behavior:"smooth"});});
+})();
+</script>
 </body></html>

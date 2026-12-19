@@ -5,10 +5,10 @@
 <meta name="description" content="LiveScope WORLD 配信者詳細：配信履歴、最高視聴者数、視聴者数の推移。">
 <meta property="og:title" content="LiveScope WORLD | 配信者詳細"><meta property="og:type" content="website"><meta property="og:image" content="https://daigorou-addon.github.io/livescope-world/ogp.png"><meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#0d1117">
 <link rel="icon" type="image/svg+xml" href="favicon.svg"><link rel="icon" type="image/x-icon" href="favicon.ico"><link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png"><link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
-<link rel="stylesheet" href="assets/style.css?v=20261212j">
+<link rel="stylesheet" href="assets/style.css?v=20261219b">
 <script src="assets/theme.js?v=20261124b"></script>
 <script src="assets/config.js?v=20261130s"></script><script src="assets/supabase.js?v=20261130s"></script>
-<script src="assets/i18n.js?v=20261212j"></script>
+<script src="assets/i18n.js?v=20261218a"></script>
 <style>
 .chart{display:flex;align-items:flex-end;gap:2px;height:90px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px}
 .chart i{flex:1;background:#3fb950;border-radius:2px 2px 0 0;min-height:2px}
@@ -52,6 +52,30 @@
 <footer class="wrap"><a class="btn sm" href="https://buymeacoffee.com/daigorou" target="_blank" rel="noopener">SupportMe</a> <a class="btn sm" href="https://daigorou-addon.github.io/daigorou-tools/" target="_blank" rel="noopener">Daigorou-Tools</a> <a class="btn sm" href="https://chromewebstore.google.com/detail/ghkobnmkiieaaolppjlgbmhbdlnjgfjc" target="_blank" rel="noopener">PPP Live Alert</a> <a class="btn sm" href="https://github.com/daigorou-addon/LiveFlare/releases" target="_blank" rel="noopener">LiveFlare</a><br>
 LiveScope WORLD — 各サービスの公式APIから取得した情報のみを表示します。サムネイル等の画像の権利は各配信者・各サービスに帰属します。<br>
 Copyright (C) daigorou-tools. All rights reserved.</footer>
-<script src="assets/streamer.js?v=20261210a"></script>
+<script src="assets/streamer.js?v=20261218a"></script>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "6a339323ff21419cac1e2be581c12be9"}'></script><!-- End Cloudflare Web Analytics -->
+<button id="backToTopBtn" type="button" title="上に戻る" aria-label="上に戻る">↑</button>
+<script>
+/* 上に戻るボタン: スクロールしたら右下に現れる。説明文は選択中の言語に合わせる */
+(function(){
+  var btn=document.getElementById("backToTopBtn");
+  if(!btn)return;
+  var labels={ja:"上に戻る",en:"Back to top","zh-CN":"返回顶部","zh-TW":"返回頂部",ko:"맨 위로",es:"Volver arriba",ru:"Наверх",pt:"Voltar ao topo"};
+  function applyLabel(){
+    var sel=document.querySelector("#langSel,#langSelect,#lang");
+    var l=(sel&&sel.value)||document.documentElement.lang||"ja";
+    var text=labels[l]||labels.ja;
+    btn.title=text;btn.setAttribute("aria-label",text);
+  }
+  applyLabel();
+  document.addEventListener("DOMContentLoaded",applyLabel);
+  window.addEventListener("load",applyLabel);
+  document.addEventListener("change",function(e){if(e.target&&e.target.tagName==="SELECT")setTimeout(applyLabel,0);});
+  new MutationObserver(applyLabel).observe(document.documentElement,{attributes:true,attributeFilter:["lang"]});
+  function onScroll(){btn.classList.toggle("show",window.scrollY>400);}
+  window.addEventListener("scroll",onScroll,{passive:true});
+  onScroll();
+  btn.addEventListener("click",function(){window.scrollTo({top:0,behavior:"smooth"});});
+})();
+</script>
 </body></html>
