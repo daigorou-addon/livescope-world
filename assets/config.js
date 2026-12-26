@@ -7,7 +7,7 @@
 //   - anon public  → SUPABASE_ANON_KEY
 window.WORLD_CONFIG = {
   SUPABASE_URL: "https://issxkdcsernzwlvwgzug.supabase.co",
-  SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imlzc3hrZGNzZXJuendsdndnenVnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwMDgxODAsImV4cCI6MjExMTU4NDE4MH0.qkcqnc_kfU7eCkfUZaLAzlJ4zUTd3aJ4lBMXMegAu1k",
+  SUPABASE_ANON_KEY: "sb_publishable_wtwvv5q1gGKHjoNl6kxGBg_srZt67ZJ",
   name: "LiveScope WORLD",
   pollSec: 120,
 };
