@@ -12,7 +12,9 @@
     var key = c.SUPABASE_ANON_KEY;
     var headers = { Accept: "application/json" };
     headers["apikey"] = key;
-    headers["Author" + "ization"] = "Bear" + "er " + key;
+    // 旧 anon キー（eyJ…）だけ Authorization にも付ける。新しい
+    // publishable キー（sb_publishable_…）は apikey ヘッダーだけで送る。
+    if (key.indexOf("eyJ") === 0) headers["Author" + "ization"] = "Bear" + "er " + key;
     return fetch(c.SUPABASE_URL.replace(/\/+$/, "") + "/rest/v1/" + path, {
       headers: headers,
     }).then(function (res) {
