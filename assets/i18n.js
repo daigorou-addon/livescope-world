@@ -647,10 +647,33 @@ window.I18N_STRINGS = {
  }
 };
 
-window.I18N = (()=>{ const saved = localStorage.getItem("lh_lang");
-  const auto = (navigator.language||"ja").toLowerCase();
-  let lang = saved || (auto.startsWith("zh-tw")||auto.startsWith("zh-hk") ? "zh-TW" : auto.startsWith("zh") ? "zh-CN" : auto.startsWith("ko") ? "ko" : auto.startsWith("es") ? "es" : auto.startsWith("pt") ? "pt" : auto.startsWith("ru") ? "ru" : auto.startsWith("en") ? "en" : "en");
+window.I18N = (()=>{ const COMMON = ["ja","en","ko","zh-CN","zh-TW","es"];
+  const get = k => { try { return localStorage.getItem(k); } catch(e){ return null; } };
+  const setItem = (k,v) => { try { localStorage.setItem(k,v); } catch(e){} };
+  const savedCommon = get("daigorou-tools-lang");
+  const savedWorld = get("lh_lang");
+  const detect = () => {
+    const list = (navigator.languages && navigator.languages.length) ? navigator.languages : [navigator.language || "en"];
+    for(const raw of list){
+      const auto = String(raw || "").toLowerCase();
+      if(auto.startsWith("zh-tw")||auto.startsWith("zh-hk")||auto.startsWith("zh-mo")) return "zh-TW";
+      if(auto.startsWith("zh")) return "zh-CN";
+      if(auto.startsWith("ja")) return "ja";
+      if(auto.startsWith("ko")) return "ko";
+      if(auto.startsWith("es")) return "es";
+      if(auto.startsWith("pt")) return "pt";
+      if(auto.startsWith("ru")) return "ru";
+      if(auto.startsWith("en")) return "en";
+    }
+    return "en";
+  };
+  // 自動判定は保存しない。手動切替時だけ保存する。
+  // WORLDだけの言語（ru/pt）は共通キーを上書きせず、lh_langにだけ保存する。
+  let lang = (savedWorld === "ru" || savedWorld === "pt") ? savedWorld
+    : COMMON.includes(savedCommon) ? savedCommon
+    : (savedWorld && window.I18N_STRINGS[savedWorld]) ? savedWorld
+    : detect();
   if(!window.I18N_STRINGS[lang]) lang = "en";
-  return { get lang(){return lang}, set(l){ if(window.I18N_STRINGS[l]){ lang=l; localStorage.setItem("lh_lang",l);} },
+  return { get lang(){return lang}, set(l){ if(window.I18N_STRINGS[l]){ lang=l; setItem("lh_lang",l); if(COMMON.includes(l)) setItem("daigorou-tools-lang",l);} },
     t(k){ return (window.I18N_STRINGS[lang] && window.I18N_STRINGS[lang][k]) || window.I18N_STRINGS.ja[k] || k; } };
 })();
